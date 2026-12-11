@@ -4,6 +4,9 @@ logs
 
 node_modules
 dist
+.output
+.wxt
+*.tsbuildinfo
 *.local
 
 # Editor directories and files

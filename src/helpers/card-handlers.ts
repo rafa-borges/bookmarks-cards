@@ -1,25 +1,24 @@
-import { BookmarkCard, BookmarkCardItem } from "../types/BookmarkCards.ts"
-import { getBrowserInstance } from "./browser-instance.ts"
+import type { BookmarkCard } from '../types/BookmarkCards.ts';
+import { getBrowserInstance } from './browser-instance.ts';
 
-export function cardClicked(card: BookmarkCard) : void {
-    const browser = getBrowserInstance()
+export async function cardClicked(card: BookmarkCard): Promise<void> {
+  const browser = getBrowserInstance();
+  if (!browser?.tabs?.create || card.items.length === 0) {
+    return;
+  }
 
-    const tabsToBeCreated = card.items.length
-    const tabsIdsCreated: number[] = [];
+  const createdTabs = await Promise.all(
+    card.items.map((cardItem) => browser.tabs.create({ url: cardItem.url, active: false })),
+  );
 
-    // Is there a better way for this? It's not thread-safe
+  const tabIds = createdTabs
+    .map((tab) => tab.id)
+    .filter((id): id is number => typeof id === 'number');
 
-    card.items.forEach(cardItem => {
-        browser.tabs.create({ url: cardItem.url }, tab => {
-            tabsIdsCreated.push((tab.id as number))
-            if (tabsIdsCreated.length === tabsToBeCreated) {
-                browser.tabs.group({  tabIds: tabsIdsCreated as [number, ...number[]] })
-            }
-        })
-    })
-
-}
-
-export function cardItemClicked(cardItem: BookmarkCardItem) : void {
-    window.location.href = cardItem.url
+  if (tabIds.length > 0 && browser.tabs.group) {
+    const [firstTabId, ...restTabIds] = tabIds;
+    if (firstTabId !== undefined) {
+      await browser.tabs.group({ tabIds: [firstTabId, ...restTabIds] });
+    }
+  }
 }

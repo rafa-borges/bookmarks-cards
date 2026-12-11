@@ -1,25 +1,35 @@
 # Bookmarks Cards
+
 [![build-and-deploy](https://github.com/rafa-borges/bookmarks-cards/actions/workflows/build-and-deploy.yml/badge.svg)](https://github.com/rafa-borges/bookmarks-cards/actions/workflows/build-and-deploy.yml)
 
-This is a React TypeScript app that renders bookmarks into cards. It is meant to be used as Chrome extension. You can see a [live demo](https://rafa-borges.github.io/bookmarks-cards/).
+This is a React TypeScript Chrome extension (built with [WXT](https://wxt.dev/)) that renders bookmarks into cards on the New Tab page. You can see a [live demo](https://rafa-borges.github.io/bookmarks-cards/).
 
 ## TODO List
-- Automated testing
-- Break down to smaller components
+
+- Break down into smaller components & replace Bootstrap with lightweight CSS
 
 ## Project commands
-```
-npm install
-npm run dev
-npm run build
+
+```bash
+pnpm install
+pnpm dev          # Launch Chrome with extension auto-loaded (WXT)
+pnpm dev:demo     # Run standalone demo with sample data
+pnpm build        # Build Chrome MV3 extension to .output/chrome-mv3
+pnpm zip          # Package Chrome Web Store zip to .output/
+pnpm build:demo   # Build standalone GitHub Pages demo to dist/
+pnpm check        # Lint & format check (Biome)
+pnpm typecheck    # TypeScript check
+pnpm test:run     # Run Vitest unit & component tests
 ```
 
 ## Running the app
-- As a standalone app ```npm run dev``` and open index.html - sample data is used for displaying cards
-- Inside Chrome as an extension: [load the extension unpacked](https://developer.chrome.com/extensions/getstarted)
+
+- As a standalone demo: `pnpm dev:demo` — sample data is used for displaying cards
+- Inside Chrome via WXT dev server: `pnpm dev`
+- Manually unpacked in Chrome: run `pnpm build` and [load `.output/chrome-mv3` unpacked](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)
 
 ## Updating dependencies
-```
-npm install -g npm-check-updates
-ncu -u
+
+```bash
+pnpm update --interactive --latest
 ```

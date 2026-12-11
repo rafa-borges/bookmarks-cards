@@ -1,12 +1,12 @@
-export function cardItemTitle(title: string | undefined) : string {
-    if (title === undefined) {
-        return ""
-    }
+export function cardItemTitle(title: string | undefined): string {
+  if (!title) {
+    return '';
+  }
 
-    const lastSeparator = Math.max(title.lastIndexOf("-"), title.lastIndexOf("|"))
-    if (lastSeparator <= 0) {
-        return (title as string)
-    }
+  const lastSeparator = Math.max(title.lastIndexOf('-'), title.lastIndexOf('|'));
+  if (lastSeparator <= 0) {
+    return title.trim();
+  }
 
-    return title.substring(0, lastSeparator - 1)
+  return title.substring(0, lastSeparator).trim();
 }

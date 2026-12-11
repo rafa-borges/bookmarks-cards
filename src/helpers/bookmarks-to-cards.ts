@@ -1,38 +1,57 @@
-import { BookmarkCard, BookmarkCardItem } from "../types/BookmarkCards.ts"
-import BookmarkTreeNode = chrome.bookmarks.BookmarkTreeNode;
+import { type BookmarkCard, type BookmarkCardItem, getFaviconUrl } from '../types/BookmarkCards.ts';
 
-export async function bookmarksToCards(getBookmarksTree: typeof chrome.bookmarks.getTree, cards: Array<BookmarkCard>): Promise<void> {
+export async function bookmarksToCards(
+  getBookmarksTree: () => Promise<chrome.bookmarks.BookmarkTreeNode[]>,
+): Promise<BookmarkCard[]> {
+  const cards: BookmarkCard[] = [];
+  const bookmarkTreeNodes = await getBookmarksTree();
 
-    const bookmarkTreeNodes:BookmarkTreeNode[] = await getBookmarksTree()
-    for (const topTreeNode of bookmarkTreeNodes) {
-        const children = topTreeNode.children
-        if (children != undefined) {
-            for (const categoryTreeNode of children) {
-                bookmarkNodeToCard(categoryTreeNode, "", false)
-            }
-        }
+  function bookmarkNodeToCard(
+    bookmarkNode: chrome.bookmarks.BookmarkTreeNode,
+    prefix: string,
+    isNested: boolean,
+  ): void {
+    const children = bookmarkNode.children;
+    if (!children) {
+      return;
     }
 
-    function bookmarkNodeToCard(bookmarkNode: BookmarkTreeNode, prefix: string, isNested: boolean): void {
-        // Direct bookmarks of the node
-        const cardItems = new Array<BookmarkCardItem>()
-        const children = bookmarkNode.children
-        if (children != undefined) {
-            for (const bookmark of children.filter(node => node.url)) {
-                cardItems.push(new BookmarkCardItem(bookmark.title, bookmark.url))
-            }
-            if (cardItems.length > 0) {
-                const name = prefix + bookmarkNode.title
-                cards.push(new BookmarkCard(name, cardItems, isNested))
-            }
-            // Children that have arrays of bookmarks
-            for (const childNode of children.filter(node => node.children)) {
-                const infoForChild = bookmarkNode.parentId === "0" ?
-                  { prefix: prefix, isNested: false }
-                  :
-                  { prefix: prefix + bookmarkNode.title + " → ", isNested: true }
-                bookmarkNodeToCard(childNode, infoForChild.prefix, infoForChild.isNested)
-            }
-        }
+    const cardItems: BookmarkCardItem[] = [];
+    for (const bookmark of children) {
+      if (bookmark.url) {
+        cardItems.push({
+          id: bookmark.id,
+          name: bookmark.title,
+          url: bookmark.url,
+          icon: getFaviconUrl(bookmark.url),
+        });
+      }
     }
+
+    if (cardItems.length > 0) {
+      cards.push({
+        id: bookmarkNode.id,
+        name: prefix + bookmarkNode.title,
+        items: cardItems,
+        isNested,
+      });
+    }
+
+    for (const childNode of children) {
+      if (childNode.children) {
+        const nextPrefix =
+          bookmarkNode.parentId === '0' ? prefix : `${prefix}${bookmarkNode.title} → `;
+        const nextIsNested = bookmarkNode.parentId !== '0';
+        bookmarkNodeToCard(childNode, nextPrefix, nextIsNested);
+      }
+    }
+  }
+
+  for (const topTreeNode of bookmarkTreeNodes) {
+    for (const categoryTreeNode of topTreeNode.children ?? []) {
+      bookmarkNodeToCard(categoryTreeNode, '', false);
+    }
+  }
+
+  return cards;
 }

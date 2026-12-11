@@ -1,16 +1,48 @@
-import { BookmarkCard, BookmarkCardItem } from "../types/BookmarkCards.ts"
+import type { BookmarkCard, BookmarkCardItem } from '../types/BookmarkCards.ts';
 
-const cardItems = new Array<BookmarkCardItem>()
-cardItems.push(new BookmarkCardItem("Mail", "https://gmail.com", "https://www.google.com/s2/favicons?domain=https://www.gmail.com/" ))
-cardItems.push(new BookmarkCardItem("Jira", "https://jira.com", "https://www.google.com/s2/favicons?domain=https://www.jira.com" ))
-cardItems.push(new BookmarkCardItem("Stackoverflow", "https://stackoverflow.com", "https://www.google.com/s2/favicons?domain=https://www.stackoverflow.com" ))
-cardItems.push(new BookmarkCardItem("Looker", "https://looker.com", "https://www.google.com/s2/favicons?domain=https://looker.com" ))
+const cardItems: BookmarkCardItem[] = [
+  {
+    id: 'sample-mail',
+    name: 'Mail',
+    url: 'https://gmail.com',
+    icon: 'https://www.google.com/s2/favicons?domain=https://www.gmail.com/',
+  },
+  {
+    id: 'sample-jira',
+    name: 'Jira',
+    url: 'https://jira.com',
+    icon: 'https://www.google.com/s2/favicons?domain=https://www.jira.com',
+  },
+  {
+    id: 'sample-stackoverflow',
+    name: 'Stackoverflow',
+    url: 'https://stackoverflow.com',
+    icon: 'https://www.google.com/s2/favicons?domain=https://www.stackoverflow.com',
+  },
+  {
+    id: 'sample-looker',
+    name: 'Looker',
+    url: 'https://looker.com',
+    icon: 'https://www.google.com/s2/favicons?domain=https://looker.com',
+  },
+];
 
-const cards = new Array<BookmarkCard>();
-cards.push(new BookmarkCard("Key Links", cardItems))
+const cards: BookmarkCard[] = [
+  {
+    id: 'sample-key-links',
+    name: 'Key Links',
+    items: cardItems,
+    isNested: false,
+  },
+];
 
 for (let i = 0; i < 15; i++) {
-  cards.push(new BookmarkCard(`Some More Links ${i + 1}`, cardItems, i % 2 === 0))
+  cards.push({
+    id: `sample-card-${i + 1}`,
+    name: `Some More Links ${i + 1}`,
+    items: cardItems,
+    isNested: i % 2 === 0,
+  });
 }
 
-export default cards
+export default cards;

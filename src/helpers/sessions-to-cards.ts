@@ -1,15 +1,33 @@
-import { BookmarkCard, BookmarkCardItem } from "../types/BookmarkCards.ts"
-import { cardItemTitle } from "./card-item-title.ts"
-import Session = chrome.sessions.Session;
+import { type BookmarkCard, type BookmarkCardItem, getFaviconUrl } from '../types/BookmarkCards.ts';
+import { cardItemTitle } from './card-item-title.ts';
 
-export async function sessionsToCards(sessionsRecentlyClosed: typeof chrome.sessions.getRecentlyClosed, cards: Array<BookmarkCard>): Promise<void> {
+export async function sessionsToCards(
+  getRecentlyClosed: () => Promise<chrome.sessions.Session[]>,
+): Promise<BookmarkCard | null> {
+  const sessions = await getRecentlyClosed();
+  const cardItems: BookmarkCardItem[] = sessions
+    .map((sessionItem) => sessionItem.tab)
+    .filter((tab): tab is chrome.tabs.Tab => tab !== undefined)
+    .filter((tab) => typeof tab.url === 'string' && !tab.url.startsWith('chrome'))
+    .slice(0, 5)
+    .map((tab, index) => {
+      const url = tab.url ?? '';
+      return {
+        id: tab.sessionId ?? `session-${index}-${url}`,
+        name: cardItemTitle(tab.title),
+        url,
+        icon: getFaviconUrl(url),
+      };
+    });
 
-    const sessions:Session[] = await sessionsRecentlyClosed()
-    const cardItems = sessions
-        .filter(sessionItem => sessionItem.tab != undefined)
-        .filter(sessionItem => !sessionItem.tab?.url?.startsWith("chrome"))
-        .slice(0, 5)
-        .map(sessionItem => new BookmarkCardItem(cardItemTitle(sessionItem.tab?.title), sessionItem.tab?.url))
-    cards.push(new BookmarkCard("Recently Closed", cardItems))
+  if (cardItems.length === 0) {
+    return null;
+  }
 
+  return {
+    id: 'recently-closed',
+    name: 'Recently Closed',
+    items: cardItems,
+    isNested: false,
+  };
 }

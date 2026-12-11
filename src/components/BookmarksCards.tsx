@@ -1,106 +1,174 @@
-import "./BookmarksCards.css"
+import './BookmarksCards.css';
 
-import React, { useEffect, useState } from "react"
-import { Card, ListGroup, Image, OverlayTrigger } from "react-bootstrap"
-import { BookmarkCard, BookmarkCardItem } from "../types/BookmarkCards.ts"
+import { useEffect, useRef, useState } from 'react';
+import { Card, Image, ListGroup, OverlayTrigger } from 'react-bootstrap';
+import type { BookmarkCard, BookmarkCardItem } from '../types/BookmarkCards.ts';
 
 interface BookmarksCardsProps {
-    cards: BookmarkCard[];
-    clickOnCard: (card: BookmarkCard) => void;
-    clickOnCardItem: (item: BookmarkCardItem) => void;
+  cards: BookmarkCard[];
+  onCardClick: (card: BookmarkCard) => void | Promise<void>;
 }
 
-const CardHeader: React.FC<{ card: BookmarkCard, isVisible: boolean, onToggle: () => void, onClick: () => void }> = ({ card, isVisible, onToggle, onClick }) => (
-  <Card.Header>
-    {card.isNested && <span onClick={onToggle}>{isVisible ? " ➖ " : " ➕ "}</span>}
-    <span onClick={onClick}>{card.name}</span>
-  </Card.Header>
-)
+interface CardHeaderProps {
+  card: BookmarkCard;
+  isVisible: boolean;
+  onToggle: () => void;
+  onClick: () => void;
+}
 
-const CardItems: React.FC<{ items: BookmarkCardItem[], onClickItem: (item: BookmarkCardItem) => void }> = ({ items, onClickItem }) => (
-  <ListGroup>
-    {items.map((item, index) => (
-      <ListGroup.Item key={index} onClick={() => onClickItem(item)} className="standard-link">
-        {item.icon && <Image src={item.icon} className="item-icon" />}
-        {item.name}
-      </ListGroup.Item>
-    ))}
-  </ListGroup>
-)
+function CardHeader({ card, isVisible, onToggle, onClick }: CardHeaderProps) {
+  return (
+    <Card.Header>
+      {card.isNested && (
+        <button
+          type="button"
+          className="card-header-button card-header-toggle"
+          onClick={onToggle}
+          aria-expanded={isVisible}
+          aria-label={`${isVisible ? 'Collapse' : 'Expand'} ${card.name}`}
+        >
+          {isVisible ? '➖' : '➕'}
+        </button>
+      )}
+      <button type="button" className="card-header-button" onClick={onClick}>
+        {card.name}
+      </button>
+    </Card.Header>
+  );
+}
 
-const HiddenCardContent: React.FC<{ index: number, items: BookmarkCardItem[], onClickItem: (item: BookmarkCardItem) => void, width: number | null }> = ({ index, items, onClickItem, width }) => (
-  <OverlayTrigger
-    trigger={['hover','click']}
-    placement="bottom"
-    delay={{ show: 500, hide: 2500 }}
-    overlay={
-      <Card key={`ovl-${index}`} body={false} style={{ width: width ?? 'auto' }} className="card-as-overlay">
-        <CardItems items={items} onClickItem={onClickItem} />
-      </Card>}>
+interface CardItemsProps {
+  items: readonly BookmarkCardItem[];
+}
+
+function CardItems({ items }: CardItemsProps) {
+  return (
     <ListGroup>
-      <ListGroup.Item className="standard-link">
-        {items.map((item, index) => item.icon && <Image key={index} src={item.icon} className="item-icon" />)}
-      </ListGroup.Item>
+      {items.map((item) => (
+        <ListGroup.Item key={item.id} action href={item.url} className="standard-link">
+          {item.icon && <Image src={item.icon} alt="" className="item-icon" />}
+          {item.name}
+        </ListGroup.Item>
+      ))}
     </ListGroup>
-  </OverlayTrigger>
-)
+  );
+}
 
-const BookmarksCards: React.FC<BookmarksCardsProps> = ({ cards, clickOnCard, clickOnCardItem }) => {
-    const keyCards = cards.slice(0, 1)
-    const standardCards = cards.slice(1)
+interface HiddenCardContentProps {
+  cardId: string;
+  items: readonly BookmarkCardItem[];
+  width: number | null;
+}
 
-    const [visibleCardIndices, setVisibleCardIndices] = useState<boolean[]>(standardCards.map(card => !card.isNested))
-    const [listGroupItemWidth, setListGroupItemWidth] = useState<number | null>(null)
-    const listGroupItemRef = React.useRef<HTMLDivElement>(null)
+function HiddenCardContent({ cardId, items, width }: HiddenCardContentProps) {
+  return (
+    <OverlayTrigger
+      trigger={['hover', 'click']}
+      placement="bottom"
+      delay={{ show: 500, hide: 2500 }}
+      overlay={
+        <Card
+          key={`ovl-${cardId}`}
+          body={false}
+          style={{ width: width ?? 'auto' }}
+          className="card-as-overlay"
+        >
+          <CardItems items={items} />
+        </Card>
+      }
+    >
+      <ListGroup>
+        <ListGroup.Item className="standard-link">
+          {items.map(
+            (item) =>
+              item.icon && <Image key={item.id} src={item.icon} alt="" className="item-icon" />,
+          )}
+        </ListGroup.Item>
+      </ListGroup>
+    </OverlayTrigger>
+  );
+}
 
-    const toggleVisibility = (index: number) => {
-      setVisibleCardIndices(prevState => {
-        const newState = [...prevState]
-        newState[index] = !newState[index]
-        return newState
-      })
+function BookmarksCards({ cards, onCardClick }: BookmarksCardsProps) {
+  const keyCards = cards.slice(0, 1);
+  const standardCards = cards.slice(1);
+
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(standardCards.map((card) => [card.id, !card.isNested])),
+  );
+  const [cardWidth, setCardWidth] = useState<number | null>(null);
+  const firstStandardCardRef = useRef<HTMLDivElement>(null);
+
+  const toggleVisibility = (cardId: string, currentlyVisible: boolean) => {
+    setExpandedCards((prevState) => ({
+      ...prevState,
+      [cardId]: !currentlyVisible,
+    }));
+  };
+
+  useEffect(() => {
+    const element = firstStandardCardRef.current;
+    if (!element) {
+      return;
     }
 
-    useEffect(() => {
-      if (listGroupItemRef.current) {
-        setListGroupItemWidth(listGroupItemRef.current.offsetWidth)
-      }
-    }, [])
+    const updateWidth = () => {
+      setCardWidth(element.offsetWidth);
+    };
+    updateWidth();
 
-    return (
-        <div>
-            {keyCards.map((card, i) => (
-                <Card key={`key-${i}`} className="key-link">
-                    <ListGroup horizontal>
-                        {card.items.map((item, j) => (
-                            <ListGroup.Item key={j} onClick={() => clickOnCardItem(item)} className="flex-fill key-link">
-                                {item.icon && <Image src={item.icon} className="item-icon" />}
-                                {item.name}
-                            </ListGroup.Item>
-                        ))}
-                    </ListGroup>
-                </Card>
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div>
+      {keyCards.map((card) => (
+        <Card key={`key-${card.id}`} className="key-link">
+          <ListGroup horizontal>
+            {card.items.map((item) => (
+              <ListGroup.Item key={item.id} action href={item.url} className="flex-fill key-link">
+                {item.icon && <Image src={item.icon} alt="" className="item-icon" />}
+                {item.name}
+              </ListGroup.Item>
             ))}
-            <div style={{ margin: '10px' }} />
+          </ListGroup>
+        </Card>
+      ))}
+      <div style={{ margin: '10px' }} />
 
-            <div className="card-container">
-                {standardCards.map((card, i) => (
-                  <Card key={`std-${i}`} body={false} ref={listGroupItemRef}>
-                    <CardHeader
-                      card={card}
-                      isVisible={visibleCardIndices[i]}
-                      onToggle={() => toggleVisibility(i)}
-                      onClick={() => clickOnCard(card)}/>
-                    {visibleCardIndices[i] ? (
-                      <CardItems items={card.items} onClickItem={clickOnCardItem} />
-                    ) : (
-                      <HiddenCardContent index={i} items={card.items} onClickItem={clickOnCardItem} width={listGroupItemWidth} />
-                    )}
-                  </Card>
-                ))}
-            </div>
-        </div>
-    );
-};
+      <div className="card-container">
+        {standardCards.map((card, index) => {
+          const isVisible = expandedCards[card.id] ?? !card.isNested;
+
+          return (
+            <Card
+              key={`std-${card.id}`}
+              body={false}
+              ref={index === 0 ? firstStandardCardRef : undefined}
+            >
+              <CardHeader
+                card={card}
+                isVisible={isVisible}
+                onToggle={() => toggleVisibility(card.id, isVisible)}
+                onClick={() => void onCardClick(card)}
+              />
+              {isVisible ? (
+                <CardItems items={card.items} />
+              ) : (
+                <HiddenCardContent cardId={card.id} items={card.items} width={cardWidth} />
+              )}
+            </Card>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export default BookmarksCards;
