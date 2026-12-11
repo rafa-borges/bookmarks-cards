@@ -9,17 +9,10 @@
 - **Testing:** Vitest + React Testing Library (`pnpm test:run`).
 - **Git-tracked agent tooling:** `.agents/` and `skills-lock.json` are intentionally committed. Keep them excluded from `biome.json` and `tsconfig.json`, and do not suggest adding them to `.gitignore`.
 
-## Dual-Build Contract (Extension + GitHub Pages Demo)
-
-- `src/entrypoints/newtab/` is shared by both:
-  - **Chrome MV3 extension:** `pnpm build` (`wxt build` → `.output/chrome-mv3/`)
-  - **Standalone GitHub Pages demo:** `pnpm build:demo` (`vite build --config vite.demo.config.ts` → `dist/`, `base: './'`)
-- Never introduce WXT-only runtime imports that break the standalone web demo. Always access browser APIs defensively via `getBrowserInstance()` so non-extension environments fall back cleanly to `src/data/sample-cards.ts`.
-
 ## Styling & Theming Guardrails
 
-- Use **Tailwind CSS v4** (`@tailwindcss/vite`) and semantic CSS custom properties defined in `src/styles/theme.css` (`:root` + `@theme inline`).
-- Reference semantic theme utilities (`bg-page-bg`, `bg-card-bg`, `bg-header-bg`, `border-card-border`, `bg-accent`, `text-accent`, `bg-highlight`, `text-highlight`, `text-card-text`, `text-text-inverse`, `text-text-muted`) instead of hardcoding hex colors in components so runtime theme switching works automatically.
+- Use **Tailwind CSS v4** (`@tailwindcss/vite`) and semantic CSS custom properties defined in `src/styles/theme.css` (`:root` + `@theme inline`) for both color themes (`data-theme`) and font presets (`data-font`).
+- Reference semantic theme utilities (`bg-page-bg`, `bg-card-bg`, `bg-header-bg`, `text-header-text`, `border-card-border`, `bg-accent`, `bg-highlight`, `text-key-text`, `text-card-text`, `text-text-muted`, `font-heading`, `font-body`) instead of hardcoding hex colors or font families in components so runtime switching works automatically.
 - **Visual parity on refactors:** Preserve exact layout, spacing, and alignment when refactoring UI. Watch for `<button>` whitespace trimming / `text-align: center`, optical alignment of emoji toggles (`➕`/`➖`), and CSS `columns` clipping (floating overlays must render via `createPortal` to `document.body`).
 
 ## Verification Before Finishing Changes
@@ -30,8 +23,7 @@ Run and pass all checks:
 2. `pnpm typecheck` (`tsc --noEmit`)
 3. `pnpm test:run` (Vitest)
 4. `pnpm build` (WXT Chrome MV3 extension)
-5. `pnpm build:demo` (GitHub Pages standalone demo)
-6. **For any UI or Chrome extension runtime change:** verify live in Chrome via the `chrome-devtools_chrome-devtools` MCP server (see below).
+5. **For any UI or Chrome extension runtime change:** verify live in Chrome via the `chrome-devtools_chrome-devtools` MCP server (see below).
 
 ## Live Verification in Chrome (DevTools MCP)
 

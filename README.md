@@ -2,30 +2,32 @@
 
 [![build-and-deploy](https://github.com/rafa-borges/bookmarks-cards/actions/workflows/build-and-deploy.yml/badge.svg)](https://github.com/rafa-borges/bookmarks-cards/actions/workflows/build-and-deploy.yml)
 
-This is a React TypeScript Chrome extension (built with [WXT](https://wxt.dev/)) that renders bookmarks into cards on the New Tab page. You can see a [live demo](https://rafa-borges.github.io/bookmarks-cards/).
+This is a React TypeScript Chrome MV3 extension (built with [WXT](https://wxt.dev/)) that renders bookmarks and recently closed tabs into cards on the New Tab page, with customizable color themes and font styles.
 
 ## TODO List
 
-- Theme presets & customizable colors
-- Live bookmark sync & instant search/filter
+- Persisted expand/collapse state for nested folders
+- Instant keyboard search/filter
 
 ## Project commands
 
 ```bash
 pnpm install
-pnpm dev          # Launch Chrome with extension auto-loaded (WXT)
-pnpm dev:demo     # Run standalone demo with sample data
-pnpm build        # Build Chrome MV3 extension to .output/chrome-mv3
-pnpm zip          # Package Chrome Web Store zip to .output/
-pnpm build:demo   # Build standalone GitHub Pages demo to dist/
-pnpm check        # Lint & format check (Biome)
-pnpm typecheck    # TypeScript check
-pnpm test:run     # Run Vitest unit & component tests
+pnpm dev                   # Launch Chrome with extension auto-loaded (WXT)
+pnpm build                 # Build Chrome MV3 extension to .output/chrome-mv3
+pnpm zip                   # Package Chrome Web Store zip to .output/
+pnpm publish:chrome        # Verify, zip, and submit to Chrome Web Store (API v2)
+pnpm publish:chrome:init   # Interactive setup for .env.submit credentials
+pnpm publish:chrome:status # Check current Chrome Web Store review/publish status
+pnpm check                 # Lint & format check (Biome)
+pnpm typecheck             # TypeScript check
+pnpm test:run              # Run Vitest unit & component tests
 ```
 
-## Running the app
+For Chrome Web Store API v2 setup and release instructions (local CLI and manual GitHub Actions workflow), see [`docs/publishing.md`](docs/publishing.md).
 
-- As a standalone demo: `pnpm dev:demo` — sample data is used for displaying cards
+## Running the extension
+
 - Inside Chrome via WXT dev server: `pnpm dev`
 - Manually unpacked in Chrome: run `pnpm build` and [load `.output/chrome-mv3` unpacked](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)
 

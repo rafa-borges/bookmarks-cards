@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FONTS, type FontId } from '../themes/fonts.ts';
 import { THEMES, type ThemeDefinition, type ThemeId } from '../themes/themes.ts';
 
@@ -7,6 +7,8 @@ interface ThemePickerProps {
   onSelectTheme: (themeId: ThemeId) => void;
   currentFont: FontId;
   onSelectFont: (fontId: FontId) => void;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 interface ThemeSwatchesProps {
@@ -39,8 +41,20 @@ export function ThemePicker({
   onSelectTheme,
   currentFont,
   onSelectFont,
+  isOpen: controlledIsOpen,
+  onOpenChange,
 }: ThemePickerProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [uncontrolledIsOpen, setUncontrolledIsOpen] = useState(false);
+  const isOpen = controlledIsOpen ?? uncontrolledIsOpen;
+  const setIsOpen = useCallback(
+    (nextOpen: boolean) => {
+      if (controlledIsOpen === undefined) {
+        setUncontrolledIsOpen(nextOpen);
+      }
+      onOpenChange?.(nextOpen);
+    },
+    [controlledIsOpen, onOpenChange],
+  );
   const containerRef = useRef<HTMLDivElement>(null);
 
   const activeTheme = THEMES.find((t) => t.id === currentTheme) ?? THEMES[0];
@@ -70,13 +84,13 @@ export function ThemePicker({
       window.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handlePointerDown);
     };
-  }, [isOpen]);
+  }, [isOpen, setIsOpen]);
 
   return (
     <div ref={containerRef} className="relative inline-flex items-center">
       <button
         type="button"
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={() => setIsOpen(!isOpen)}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label={`Choose appearance (theme: ${activeTheme?.name ?? currentTheme}, font: ${activeFont?.name ?? currentFont})`}

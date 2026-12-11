@@ -30,15 +30,12 @@ jobs:
       - name: Run unit tests
         run: pnpm test:run
 
-      - name: Build Chrome extension (WXT)
-        run: pnpm build
+      - name: Build and zip Chrome extension (WXT)
+        run: pnpm zip
 
-      - name: Build standalone demo
-        run: pnpm build:demo
-
-      - name: Deploy demo to GitHub Pages
+      - name: Upload extension package artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        uses: peaceiris/actions-gh-pages@v4
+        uses: actions/upload-artifact@v4
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./dist
+          name: bookmarks-cards-chrome-mv3
+          path: .output/*.zip

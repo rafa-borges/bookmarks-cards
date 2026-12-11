@@ -1,0 +1,76 @@
+name: publish-chrome
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate Chrome Web Store credentials without uploading or submitting"
+        type: boolean
+        default: false
+      draft_only:
+        description: "Upload package as a draft without submitting for review"
+        type: boolean
+        default: false
+      cancel_pending:
+        description: "Cancel any in-flight Chrome Web Store review before submitting"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting and lint (Biome)
+        run: pnpm check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit tests
+        run: pnpm test:run
+
+      - name: Package Chrome extension zip
+        run: pnpm zip
+
+      - name: Upload packaged zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bookmarks-cards-chrome-zip
+          path: .output/*-chrome.zip
+          if-no-files-found: error
+
+      - name: Publish to Chrome Web Store (API v2)
+        env:
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_DRAFT_ONLY: ${{ inputs.draft_only }}
+          INPUT_CANCEL_PENDING: ${{ inputs.cancel_pending }}
+        run: |
+          args=(--skip-checks --skip-zip --allow-dirty)
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          if [ "$INPUT_DRAFT_ONLY" = "true" ]; then
+            args+=(--draft)
+          fi
+          if [ "$INPUT_CANCEL_PENDING" = "true" ]; then
+            args+=(--cancel-pending)
+          fi
+          node scripts/publish-chrome.mjs "${args[@]}"

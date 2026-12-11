@@ -9,6 +9,11 @@ dist
 *.tsbuildinfo
 *.local
 
+# Environment & publish credentials
+.env
+.env.*
+!.env.submit.example
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
