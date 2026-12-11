@@ -1,5 +1,3 @@
-import './App.css';
-
 import BookmarksCards from '../../components/BookmarksCards.tsx';
 import { cardClicked } from '../../helpers/card-handlers.ts';
 import type { BookmarkCard } from '../../types/BookmarkCards.ts';
@@ -16,11 +14,11 @@ function App({ version, cards }: AppProps) {
   return (
     <>
       <BookmarksCards cards={cards} onCardClick={cardClicked} />
-      <p className="version">
+      <p className="mt-[3px] mb-[16px] text-[10px] leading-[15px] text-text-muted">
         {version}
         &nbsp;
         <a
-          className="version"
+          className="no-underline"
           href={helpPage}
           target="_blank"
           rel="noopener noreferrer"

@@ -6,7 +6,8 @@ This is a React TypeScript Chrome extension (built with [WXT](https://wxt.dev/))
 
 ## TODO List
 
-- Break down into smaller components & replace Bootstrap with lightweight CSS
+- Theme presets & customizable colors
+- Live bookmark sync & instant search/filter
 
 ## Project commands
 

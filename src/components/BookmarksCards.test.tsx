@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 import BookmarksCards from './BookmarksCards.tsx';
 
@@ -25,6 +25,10 @@ const fixtureCards: BookmarkCard[] = [
 ];
 
 describe('BookmarksCards', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('renders key and standard bookmark items as semantic links', () => {
     render(<BookmarksCards cards={fixtureCards} onCardClick={vi.fn()} />);
 
@@ -51,6 +55,53 @@ describe('BookmarksCards', () => {
       'https://wiki.example.com',
     );
     expect(screen.getByRole('button', { name: 'Collapse Work → Docs' })).toBeInTheDocument();
+  });
+
+  it('opens and closes the collapsed card preview overlay on click and Escape', () => {
+    render(<BookmarksCards cards={fixtureCards} onCardClick={vi.fn()} />);
+
+    const previewTrigger = screen.getByRole('button', { name: 'Preview Work → Docs bookmarks' });
+    fireEvent.click(previewTrigger);
+
+    expect(screen.getByRole('dialog', { name: 'Work → Docs bookmarks preview' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Wiki' })).toHaveAttribute(
+      'href',
+      'https://wiki.example.com',
+    );
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(
+      screen.queryByRole('dialog', { name: 'Work → Docs bookmarks preview' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows and hides the collapsed card preview overlay on hover with delays', () => {
+    vi.useFakeTimers();
+    render(<BookmarksCards cards={fixtureCards} onCardClick={vi.fn()} />);
+
+    const previewTrigger = screen.getByRole('button', { name: 'Preview Work → Docs bookmarks' });
+    fireEvent.mouseEnter(previewTrigger);
+
+    act(() => {
+      vi.advanceTimersByTime(499);
+    });
+    expect(
+      screen.queryByRole('dialog', { name: 'Work → Docs bookmarks preview' }),
+    ).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.getByRole('dialog', { name: 'Work → Docs bookmarks preview' })).toBeVisible();
+
+    fireEvent.mouseLeave(previewTrigger);
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    expect(
+      screen.queryByRole('dialog', { name: 'Work → Docs bookmarks preview' }),
+    ).not.toBeInTheDocument();
   });
 
   it('invokes onCardClick when a card title button is clicked', () => {
