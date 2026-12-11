@@ -1,40 +1,261 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/montserrat";
 @import "tailwindcss";
 
 :root {
+  --font-system:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+
+/* Color Themes */
+:root,
+:root[data-theme="glovo"] {
   --color-page-bg: #424242;
   --color-card-bg: #363636;
   --color-header-bg: #1e1e1e;
+  --color-header-text: #00a082;
+  --color-header-hover-bg: #00a082;
+  --color-header-hover-text: #ffc244;
   --color-card-border: #000000;
   --color-accent: #00a082;
-  --color-highlight: #f2cc38;
+  --color-highlight: #ffc244;
+  --color-key-text: #1e1e1e;
+  --color-key-hover-bg: #00a082;
+  --color-key-hover-text: #f1f1f1;
   --color-card-text: #f1f1f1;
-  --color-text-inverse: #1e1e1e;
-  --color-text-muted: #212529;
-  --font-sans-system:
-    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Liberation Sans",
-    Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-item-hover-bg: #00a082;
+  --color-item-hover-text: #ffc244;
+  --color-text-muted: #a3a3a3;
+}
+
+:root[data-theme="blue-light"] {
+  --color-page-bg: #eaf3fa;
+  --color-card-bg: #ffffff;
+  --color-header-bg: #007fc8;
+  --color-header-text: #ffffff;
+  --color-header-hover-bg: #005a94;
+  --color-header-hover-text: #ffffff;
+  --color-card-border: #b8d6ec;
+  --color-accent: #007fc8;
+  --color-highlight: #007fc8;
+  --color-key-text: #ffffff;
+  --color-key-hover-bg: #005a94;
+  --color-key-hover-text: #ffffff;
+  --color-card-text: #0f2740;
+  --color-item-hover-bg: #e0f0fb;
+  --color-item-hover-text: #005a94;
+  --color-text-muted: #4a6b8a;
+}
+
+:root[data-theme="blue-dark"] {
+  --color-page-bg: #0b1524;
+  --color-card-bg: #132238;
+  --color-header-bg: #08101c;
+  --color-header-text: #38bdf8;
+  --color-header-hover-bg: #007fc8;
+  --color-header-hover-text: #ffffff;
+  --color-card-border: #1e3a5f;
+  --color-accent: #007fc8;
+  --color-highlight: #007fc8;
+  --color-key-text: #ffffff;
+  --color-key-hover-bg: #38bdf8;
+  --color-key-hover-text: #08101c;
+  --color-card-text: #edf4fc;
+  --color-item-hover-bg: #007fc8;
+  --color-item-hover-text: #ffffff;
+  --color-text-muted: #7c98b6;
+}
+
+:root[data-theme="orchid"] {
+  --color-page-bg: #1d1726;
+  --color-card-bg: #282036;
+  --color-header-bg: #140f1c;
+  --color-header-text: #c084fc;
+  --color-header-hover-bg: #9333ea;
+  --color-header-hover-text: #fdf2f8;
+  --color-card-border: #0c0812;
+  --color-accent: #a855f7;
+  --color-highlight: #f472b6;
+  --color-key-text: #140f1c;
+  --color-key-hover-bg: #9333ea;
+  --color-key-hover-text: #ffffff;
+  --color-card-text: #f5f0fa;
+  --color-item-hover-bg: #9333ea;
+  --color-item-hover-text: #fdf2f8;
+  --color-text-muted: #a78bfa;
+}
+
+:root[data-theme="sunset"] {
+  --color-page-bg: #26201b;
+  --color-card-bg: #332b24;
+  --color-header-bg: #1a1511;
+  --color-header-text: #fb923c;
+  --color-header-hover-bg: #ea580c;
+  --color-header-hover-text: #fef3c7;
+  --color-card-border: #120e0b;
+  --color-accent: #f97316;
+  --color-highlight: #fbbf24;
+  --color-key-text: #1a1511;
+  --color-key-hover-bg: #ea580c;
+  --color-key-hover-text: #ffffff;
+  --color-card-text: #faf5f0;
+  --color-item-hover-bg: #ea580c;
+  --color-item-hover-text: #fef3c7;
+  --color-text-muted: #b8a492;
+}
+
+:root[data-theme="graphite"] {
+  --color-page-bg: #121212;
+  --color-card-bg: #1e1e1e;
+  --color-header-bg: #0a0a0a;
+  --color-header-text: #e5e5e5;
+  --color-header-hover-bg: #3a3a3a;
+  --color-header-hover-text: #ffffff;
+  --color-card-border: #2e2e2e;
+  --color-accent: #737373;
+  --color-highlight: #e5e5e5;
+  --color-key-text: #121212;
+  --color-key-hover-bg: #404040;
+  --color-key-hover-text: #ffffff;
+  --color-card-text: #ededed;
+  --color-item-hover-bg: #3a3a3a;
+  --color-item-hover-text: #ffffff;
+  --color-text-muted: #8c8c8c;
+}
+
+:root[data-theme="nord"] {
+  --color-page-bg: #2e3440;
+  --color-card-bg: #3b4252;
+  --color-header-bg: #242933;
+  --color-header-text: #88c0d0;
+  --color-header-hover-bg: #5e81ac;
+  --color-header-hover-text: #eceff4;
+  --color-card-border: #1f242e;
+  --color-accent: #88c0d0;
+  --color-highlight: #ebcb8b;
+  --color-key-text: #2e3440;
+  --color-key-hover-bg: #5e81ac;
+  --color-key-hover-text: #eceff4;
+  --color-card-text: #eceff4;
+  --color-item-hover-bg: #5e81ac;
+  --color-item-hover-text: #eceff4;
+  --color-text-muted: #9aa7bd;
+}
+
+:root[data-theme="paper"] {
+  --color-page-bg: #f5f5f4;
+  --color-card-bg: #ffffff;
+  --color-header-bg: #e7e5e4;
+  --color-header-text: #1c1917;
+  --color-header-hover-bg: #1c1917;
+  --color-header-hover-text: #fafaf9;
+  --color-card-border: #d6d3d1;
+  --color-accent: #44403c;
+  --color-highlight: #292524;
+  --color-key-text: #fafaf9;
+  --color-key-hover-bg: #57534e;
+  --color-key-hover-text: #ffffff;
+  --color-card-text: #292524;
+  --color-item-hover-bg: #e7e5e4;
+  --color-item-hover-text: #1c1917;
+  --color-text-muted: #78716c;
+}
+
+/* Font Styles (each tuned with optimal sizes, line-heights, weights, and tracking) */
+:root,
+:root[data-font="montserrat"] {
+  --font-heading: "Montserrat Variable", var(--font-system);
+  --font-body: "Montserrat Variable", var(--font-system);
+  --size-key: 13px;
+  --leading-key: 20px;
+  --weight-key: 600;
+  --size-header: 13px;
+  --leading-header: 20px;
+  --weight-header: 600;
+  --tracking-heading: -0.015em;
+  --size-item: 12.5px;
+  --leading-item: 20px;
+  --weight-item: 450;
+  --tracking-item: -0.01em;
+}
+
+:root[data-font="inter"] {
+  --font-heading: "Inter Variable", var(--font-system);
+  --font-body: "Inter Variable", var(--font-system);
+  --size-key: 13.5px;
+  --leading-key: 21px;
+  --weight-key: 600;
+  --size-header: 13.5px;
+  --leading-header: 21px;
+  --weight-header: 600;
+  --tracking-heading: -0.01em;
+  --size-item: 13px;
+  --leading-item: 20px;
+  --weight-item: 450;
+  --tracking-item: -0.005em;
+}
+
+:root[data-font="system"] {
+  --font-heading: var(--font-system);
+  --font-body: var(--font-system);
+  --size-key: 14px;
+  --leading-key: 21px;
+  --weight-key: 700;
+  --size-header: 14px;
+  --leading-header: 21px;
+  --weight-header: 700;
+  --tracking-heading: 0em;
+  --size-item: 13px;
+  --leading-item: 19.5px;
+  --weight-item: 400;
+  --tracking-item: 0em;
+}
+
+:root[data-font="mono"] {
+  --font-heading: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-body: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --size-key: 12.5px;
+  --leading-key: 20px;
+  --weight-key: 600;
+  --size-header: 12.5px;
+  --leading-header: 20px;
+  --weight-header: 600;
+  --tracking-heading: -0.02em;
+  --size-item: 12px;
+  --leading-item: 19.5px;
+  --weight-item: 450;
+  --tracking-item: -0.01em;
 }
 
 @theme inline {
   --color-page-bg: var(--color-page-bg);
   --color-card-bg: var(--color-card-bg);
   --color-header-bg: var(--color-header-bg);
+  --color-header-text: var(--color-header-text);
+  --color-header-hover-bg: var(--color-header-hover-bg);
+  --color-header-hover-text: var(--color-header-hover-text);
   --color-card-border: var(--color-card-border);
   --color-accent: var(--color-accent);
   --color-highlight: var(--color-highlight);
+  --color-key-text: var(--color-key-text);
+  --color-key-hover-bg: var(--color-key-hover-bg);
+  --color-key-hover-text: var(--color-key-hover-text);
   --color-card-text: var(--color-card-text);
-  --color-text-inverse: var(--color-text-inverse);
+  --color-item-hover-bg: var(--color-item-hover-bg);
+  --color-item-hover-text: var(--color-item-hover-text);
   --color-text-muted: var(--color-text-muted);
-  --font-sans: var(--font-sans-system);
+  --font-heading: var(--font-heading);
+  --font-body: var(--font-body);
 }
 
-@layer base {
-  body {
-    margin: 0;
-    padding: 15px;
-    background-color: var(--color-page-bg);
-    color: var(--color-text-muted);
-    font-family: var(--font-sans);
-    line-height: 1.5;
-  }
+/* Unlayered so it overrides Chrome's injected extension_styles (body { font-family: system-ui }) */
+body {
+  margin: 0;
+  padding: 15px;
+  background-color: var(--color-page-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  line-height: 1.5;
 }

@@ -123,7 +123,7 @@ export function CollapsedCardPreview({ cardName, items, cardRef }: CollapsedCard
         onClick={handleClick}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className="m-[2px] block min-h-[19.5px] cursor-pointer border-0 bg-card-bg py-0 pr-[6px] pl-[8px] text-left text-[13px] leading-[19.5px] text-card-text hover:rounded-[4px] hover:bg-accent hover:text-highlight"
+        className="m-[2px] block min-h-[var(--leading-item)] cursor-pointer border-0 bg-card-bg py-0 pr-[6px] pl-[8px] text-left font-body text-[length:var(--size-item)] leading-[var(--leading-item)] [font-weight:var(--weight-item)] tracking-[var(--tracking-item)] text-card-text hover:rounded-[4px] hover:bg-item-hover-bg hover:text-item-hover-text"
       >
         {items.map(
           (item) =>

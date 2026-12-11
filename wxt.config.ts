@@ -20,7 +20,7 @@ export default defineConfig({
       48: 'icons/icon-48.png',
       128: 'icons/icon-128.png',
     },
-    permissions: ['bookmarks', 'sessions', 'tabs', 'favicon'],
+    permissions: ['bookmarks', 'sessions', 'tabs', 'favicon', 'storage'],
   },
   vite: () => ({
     plugins: [tailwindcss()],
