@@ -104,6 +104,34 @@ describe('BookmarksCards', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('preserves expanded nested card state across live card updates', () => {
+    const onCardClick = vi.fn();
+    const { rerender } = render(<BookmarksCards cards={fixtureCards} onCardClick={onCardClick} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Work → Docs' }));
+    expect(screen.getByRole('link', { name: 'Wiki' })).toBeInTheDocument();
+
+    const updatedFixture: BookmarkCard[] = [
+      ...fixtureCards.slice(0, 2),
+      {
+        id: 'nested',
+        name: 'Work → Docs',
+        isNested: true,
+        items: [
+          { id: 'd1', name: 'Wiki', url: 'https://wiki.example.com', icon: '' },
+          { id: 'd2', name: 'API', url: 'https://api.example.com', icon: '' },
+        ],
+      },
+    ];
+
+    rerender(<BookmarksCards cards={updatedFixture} onCardClick={onCardClick} />);
+
+    expect(screen.getByRole('link', { name: 'API' })).toHaveAttribute(
+      'href',
+      'https://api.example.com',
+    );
+  });
+
   it('invokes onCardClick when a card title button is clicked', () => {
     const onCardClick = vi.fn();
     render(<BookmarksCards cards={fixtureCards} onCardClick={onCardClick} />);

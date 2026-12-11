@@ -2,23 +2,17 @@ import '../../styles/theme.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { loadBookmarkCards } from '../../helpers/load-cards.ts';
 import App from './App.tsx';
 
-async function main() {
-  const cards = await loadBookmarkCards();
-  const version = `${__BOOKMARKS_CARDS_VERSION__} [${__BOOKMARKS_CARDS_DATE__}]`;
-  const rootElement = document.getElementById('root');
+const version = `${__BOOKMARKS_CARDS_VERSION__} [${__BOOKMARKS_CARDS_DATE__}]`;
+const rootElement = document.getElementById('root');
 
-  if (!rootElement) {
-    throw new Error('Root element #root not found');
-  }
-
-  createRoot(rootElement).render(
-    <StrictMode>
-      <App cards={cards} version={version} />
-    </StrictMode>,
-  );
+if (!rootElement) {
+  throw new Error('Root element #root not found');
 }
 
-main().catch(console.error);
+createRoot(rootElement).render(
+  <StrictMode>
+    <App version={version} />
+  </StrictMode>,
+);

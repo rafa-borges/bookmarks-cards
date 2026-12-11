@@ -1,13 +1,13 @@
 import BookmarksCards from '../../components/BookmarksCards.tsx';
 import { cardClicked } from '../../helpers/card-handlers.ts';
-import type { BookmarkCard } from '../../types/BookmarkCards.ts';
+import { useBookmarkCards } from '../../hooks/useBookmarkCards.ts';
 
 interface AppProps {
   version: string;
-  cards: BookmarkCard[];
 }
 
-function App({ version, cards }: AppProps) {
+function App({ version }: AppProps) {
+  const { cards } = useBookmarkCards();
   const helpPage =
     'https://github.com/rafa-borges/bookmarks-cards/blob/master/docs/getting-started.md';
 

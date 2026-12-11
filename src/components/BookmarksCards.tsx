@@ -12,9 +12,7 @@ function BookmarksCards({ cards, onCardClick }: BookmarksCardsProps) {
   const keyCards = cards.slice(0, 1);
   const standardCards = cards.slice(1);
 
-  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(standardCards.map((card) => [card.id, !card.isNested])),
-  );
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
 
   const toggleVisibility = (cardId: string, currentlyVisible: boolean) => {
     setExpandedCards((prevState) => ({
