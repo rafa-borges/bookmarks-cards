@@ -5,6 +5,9 @@ export interface BookmarkCardItem {
   readonly name: string;
   readonly url: string;
   readonly icon: string;
+  readonly dateAdded?: number;
+  readonly parentId?: string;
+  readonly index?: number;
 }
 
 export interface BookmarkCard {
@@ -12,6 +15,7 @@ export interface BookmarkCard {
   readonly name: string;
   readonly items: readonly BookmarkCardItem[];
   readonly isNested: boolean;
+  readonly isVirtual?: boolean;
 }
 
 export function getFaviconUrl(pageUrl: string): string {

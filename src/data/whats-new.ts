@@ -4,6 +4,10 @@ export type WhatsNewAction =
       readonly label: string;
     }
   | {
+      readonly type: 'open-insights';
+      readonly label: string;
+    }
+  | {
       readonly type: 'external-link';
       readonly label: string;
       readonly url: string;
@@ -19,20 +23,31 @@ export interface WhatsNewRelease {
 export const WHATS_NEW_STORAGE_KEY = 'bookmarks-cards-last-seen-version';
 
 /**
- * Curated latest notable release. Update this only when shipping user-facing
- * functionality worth announcing; patch and maintenance releases stay silent.
- * Set to `null` to disable the announcement bar and popover.
+ * Curated recent notable releases (newest first). The first entry drives the
+ * one-time top announcement bar; all entries appear in the footer popover.
  */
-export const LATEST_WHATS_NEW: WhatsNewRelease | null = {
-  version: '3.2.1',
-  summary: 'Themes & custom fonts — personalize colors and typography from the footer.',
-  highlights: [
-    '8 color themes: Glovo, Blue Light, Blue Dark, Orchid, Sunset, Graphite, Nord, and Paper.',
-    '4 typography presets: Montserrat, Inter, System, and JetBrains Mono.',
-    'Appearance settings sync automatically across your Chrome devices.',
-  ],
-  action: {
-    type: 'open-theme-picker',
-    label: 'Try themes',
+export const RECENT_WHATS_NEW: readonly WhatsNewRelease[] = [
+  {
+    version: '3.3.0',
+    summary: 'Bookmark Insights — spot frequent links to save and unused bookmarks to clean up.',
+    highlights: [
+      'Suggests frequent links to bookmark and flags bookmarks unused for 90 days.',
+      'Optional local-only history access, with subtle dimming on stale links.',
+    ],
+    action: {
+      type: 'open-insights',
+      label: 'Open Insights',
+    },
   },
-};
+  {
+    version: '3.2.1',
+    summary: 'Themes & custom fonts — personalize colors and typography from the footer.',
+    highlights: ['8 color themes and 4 font styles, synced automatically across Chrome.'],
+    action: {
+      type: 'open-theme-picker',
+      label: 'Try themes',
+    },
+  },
+];
+
+export const LATEST_WHATS_NEW: WhatsNewRelease | null = RECENT_WHATS_NEW[0] ?? null;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { OpenTabTarget } from '../helpers/open-tabs.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 import { BookmarkCardView } from './BookmarkCardView.tsx';
 import { KeyLinksBar } from './KeyLinksBar.tsx';
@@ -6,9 +7,18 @@ import { KeyLinksBar } from './KeyLinksBar.tsx';
 interface BookmarksCardsProps {
   cards: BookmarkCard[];
   onCardClick: (card: BookmarkCard) => void | Promise<void>;
+  unusedBookmarkIds?: ReadonlySet<string>;
+  openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
+  onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
 }
 
-function BookmarksCards({ cards, onCardClick }: BookmarksCardsProps) {
+function BookmarksCards({
+  cards,
+  onCardClick,
+  unusedBookmarkIds,
+  openTabsByUrl,
+  onSwitchToTab,
+}: BookmarksCardsProps) {
   const keyCards = cards.slice(0, 1);
   const standardCards = cards.slice(1);
 
@@ -24,7 +34,13 @@ function BookmarksCards({ cards, onCardClick }: BookmarksCardsProps) {
   return (
     <div>
       {keyCards.map((card) => (
-        <KeyLinksBar key={`key-${card.id}`} card={card} />
+        <KeyLinksBar
+          key={`key-${card.id}`}
+          card={card}
+          unusedBookmarkIds={unusedBookmarkIds}
+          openTabsByUrl={openTabsByUrl}
+          onSwitchToTab={onSwitchToTab}
+        />
       ))}
       <div className="m-[10px]" />
 
@@ -39,6 +55,9 @@ function BookmarksCards({ cards, onCardClick }: BookmarksCardsProps) {
               isVisible={isVisible}
               onToggle={() => toggleVisibility(card.id, isVisible)}
               onClick={() => void onCardClick(card)}
+              unusedBookmarkIds={unusedBookmarkIds}
+              openTabsByUrl={openTabsByUrl}
+              onSwitchToTab={onSwitchToTab}
             />
           );
         })}

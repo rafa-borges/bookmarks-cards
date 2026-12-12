@@ -38,7 +38,7 @@ export function WhatsNewBar({ release, onDismiss, onAction }: WhatsNewBarProps) 
             {action.label}
           </a>
         )}
-        {action?.type === 'open-theme-picker' && (
+        {action && action.type !== 'external-link' && (
           <button
             type="button"
             onClick={() => {

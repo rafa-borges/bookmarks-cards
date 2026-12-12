@@ -132,6 +132,24 @@ describe('BookmarksCards', () => {
     );
   });
 
+  it('subtly dims unused bookmarks on both Key Links and standard cards', () => {
+    render(
+      <BookmarksCards
+        cards={fixtureCards}
+        onCardClick={vi.fn()}
+        unusedBookmarkIds={new Set(['k1', 'w1'])}
+      />,
+    );
+
+    const keyLink = screen.getByRole('link', { name: 'Mail' });
+    const standardLink = screen.getByRole('link', { name: 'Jira' });
+
+    expect(keyLink).toHaveAttribute('data-unused', 'true');
+    expect(keyLink).toHaveAttribute('title', 'No visits in 90 days');
+    expect(standardLink).toHaveAttribute('data-unused', 'true');
+    expect(standardLink).toHaveAttribute('title', 'No visits in 90 days');
+  });
+
   it('invokes onCardClick when a card title button is clicked', () => {
     const onCardClick = vi.fn();
     render(<BookmarksCards cards={fixtureCards} onCardClick={onCardClick} />);
@@ -139,5 +157,53 @@ describe('BookmarksCards', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Work' }));
 
     expect(onCardClick).toHaveBeenCalledWith(fixtureCards[1]);
+  });
+
+  it('shows a hover-only indicator and switches to an open tab on plain click, while preserving Cmd/Ctrl+click', () => {
+    const onSwitchToTab = vi.fn();
+    const openTabsByUrl = new Map([
+      ['https://mail.example.com/', { tabId: 10, windowId: 1 }],
+      ['https://jira.example.com/', { tabId: 20, windowId: 2 }],
+    ]);
+
+    render(
+      <BookmarksCards
+        cards={fixtureCards}
+        onCardClick={vi.fn()}
+        openTabsByUrl={openTabsByUrl}
+        onSwitchToTab={onSwitchToTab}
+      />,
+    );
+
+    const keyLink = screen.getByRole('link', { name: 'Mail' });
+    const standardLink = screen.getByRole('link', { name: 'Jira' });
+
+    expect(keyLink).toHaveAttribute('data-open-tab', 'true');
+    expect(keyLink).toHaveAttribute('title', 'Already open — click to switch tab');
+    expect(standardLink).toHaveAttribute('data-open-tab', 'true');
+
+    const keyIndicator = keyLink.querySelector('[data-open-tab-indicator="true"]');
+    const standardIndicator = standardLink.querySelector('[data-open-tab-indicator="true"]');
+    expect(keyIndicator).toBeInTheDocument();
+    expect(keyIndicator?.className).toContain('opacity-0');
+    expect(keyIndicator?.className).toContain('group-hover:opacity-100');
+    expect(standardIndicator).toBeInTheDocument();
+
+    // Plain click switches to the open tab instead of navigating
+    const plainClick = fireEvent.click(standardLink, { button: 0 });
+    expect(plainClick).toBe(false);
+    expect(onSwitchToTab).toHaveBeenCalledWith(
+      { tabId: 20, windowId: 2 },
+      'https://jira.example.com',
+    );
+
+    onSwitchToTab.mockClear();
+
+    // Cmd+click (metaKey) and Ctrl+click let the browser open a new tab normally
+    const cmdClick = fireEvent.click(keyLink, { button: 0, metaKey: true });
+    expect(cmdClick).toBe(true);
+    const ctrlClick = fireEvent.click(standardLink, { button: 0, ctrlKey: true });
+    expect(ctrlClick).toBe(true);
+    expect(onSwitchToTab).not.toHaveBeenCalled();
   });
 });

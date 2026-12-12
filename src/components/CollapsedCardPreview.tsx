@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { OpenTabTarget } from '../helpers/open-tabs.ts';
 import type { BookmarkCardItem } from '../types/BookmarkCards.ts';
 import { CardItems } from './CardItems.tsx';
 
@@ -11,6 +12,9 @@ interface CollapsedCardPreviewProps {
   cardName: string;
   items: readonly BookmarkCardItem[];
   cardRef: RefObject<HTMLElement | null>;
+  unusedBookmarkIds?: ReadonlySet<string>;
+  openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
+  onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
 }
 
 interface OverlayPosition {
@@ -19,7 +23,14 @@ interface OverlayPosition {
   width: number;
 }
 
-export function CollapsedCardPreview({ cardName, items, cardRef }: CollapsedCardPreviewProps) {
+export function CollapsedCardPreview({
+  cardName,
+  items,
+  cardRef,
+  unusedBookmarkIds,
+  openTabsByUrl,
+  onSwitchToTab,
+}: CollapsedCardPreviewProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState<OverlayPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -125,17 +136,22 @@ export function CollapsedCardPreview({ cardName, items, cardRef }: CollapsedCard
         onMouseLeave={handleMouseLeave}
         className="m-[2px] block min-h-[var(--leading-item)] cursor-pointer border-0 bg-card-bg py-0 pr-[6px] pl-[8px] text-left font-body text-[length:var(--size-item)] leading-[var(--leading-item)] [font-weight:var(--weight-item)] tracking-[var(--tracking-item)] text-card-text hover:rounded-[4px] hover:bg-item-hover-bg hover:text-item-hover-text"
       >
-        {items.map(
-          (item) =>
-            item.icon && (
-              <img
-                key={item.id}
-                src={item.icon}
-                alt=""
-                className="-mt-[2px] mr-[6px] inline h-[16px] w-[16px] align-middle"
-              />
-            ),
-        )}
+        {items.map((item) => {
+          if (!item.icon) {
+            return null;
+          }
+          const isUnused = unusedBookmarkIds?.has(item.id) ?? false;
+          return (
+            <img
+              key={item.id}
+              src={item.icon}
+              alt=""
+              className={`-mt-[2px] mr-[6px] inline h-[16px] w-[16px] align-middle ${
+                isUnused ? 'opacity-40' : ''
+              }`}
+            />
+          );
+        })}
       </button>
 
       {isOpen &&
@@ -154,7 +170,12 @@ export function CollapsedCardPreview({ cardName, items, cardRef }: CollapsedCard
             }}
             className="absolute z-50 flex flex-col rounded-[6px] border-2 border-accent bg-card-bg"
           >
-            <CardItems items={items} />
+            <CardItems
+              items={items}
+              unusedBookmarkIds={unusedBookmarkIds}
+              openTabsByUrl={openTabsByUrl}
+              onSwitchToTab={onSwitchToTab}
+            />
           </div>,
           document.body,
         )}

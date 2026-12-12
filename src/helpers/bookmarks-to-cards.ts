@@ -24,6 +24,9 @@ export async function bookmarksToCards(
           name: bookmark.title,
           url: bookmark.url,
           icon: getFaviconUrl(bookmark.url),
+          dateAdded: bookmark.dateAdded,
+          parentId: bookmark.parentId ?? bookmarkNode.id,
+          index: bookmark.index,
         });
       }
     }

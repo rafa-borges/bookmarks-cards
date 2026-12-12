@@ -3,21 +3,29 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WhatsNewRelease } from '../data/whats-new.ts';
 import { WhatsNewPopover } from './WhatsNewPopover.tsx';
 
-const SAMPLE_RELEASE: WhatsNewRelease = {
-  version: '3.2.1',
-  summary: 'Themes & custom fonts.',
-  highlights: ['8 color themes', '4 typography presets'],
-  action: { type: 'open-theme-picker', label: 'Try themes' },
-};
+const SAMPLE_RELEASES: readonly WhatsNewRelease[] = [
+  {
+    version: '3.3.0',
+    summary: 'Bookmark Insights.',
+    highlights: ['Suggests frequent links to bookmark'],
+    action: { type: 'open-insights', label: 'Open Insights' },
+  },
+  {
+    version: '3.2.1',
+    summary: 'Themes & custom fonts.',
+    highlights: ['8 color themes and 4 font styles'],
+    action: { type: 'open-theme-picker', label: 'Try themes' },
+  },
+];
 
 describe('WhatsNewPopover', () => {
-  it('opens with highlights and invokes action while closing popover', () => {
+  it('opens with recent releases and invokes actions while closing popover', () => {
     const onAction = vi.fn();
 
     render(
       <WhatsNewPopover
-        versionLabel="3.2.1 [11 Dec 2026]"
-        release={SAMPLE_RELEASE}
+        versionLabel="3.3.0 [12 Dec 2026]"
+        releases={SAMPLE_RELEASES}
         onAction={onAction}
       />,
     );
@@ -28,10 +36,18 @@ describe('WhatsNewPopover', () => {
     fireEvent.click(trigger);
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('dialog', { name: "What's new in version 3.2.1" })).toBeVisible();
-    expect(screen.getByText('8 color themes')).toBeVisible();
-    expect(screen.getByText('4 typography presets')).toBeVisible();
+    expect(screen.getByRole('dialog', { name: "What's new in version 3.3.0" })).toBeVisible();
+    expect(screen.getByText('v3.3.0')).toBeVisible();
+    expect(screen.getByText('v3.2.1')).toBeVisible();
+    expect(screen.getByText('Suggests frequent links to bookmark')).toBeVisible();
+    expect(screen.getByText('8 color themes and 4 font styles')).toBeVisible();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Open Insights' }));
+
+    expect(onAction).toHaveBeenCalledWith({ type: 'open-insights', label: 'Open Insights' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('button', { name: 'Try themes' }));
 
     expect(onAction).toHaveBeenCalledWith({ type: 'open-theme-picker', label: 'Try themes' });
@@ -41,8 +57,8 @@ describe('WhatsNewPopover', () => {
   it('closes on Escape, close button, and outside click', () => {
     render(
       <WhatsNewPopover
-        versionLabel="3.2.1 [11 Dec 2026]"
-        release={SAMPLE_RELEASE}
+        versionLabel="3.3.0 [12 Dec 2026]"
+        releases={SAMPLE_RELEASES}
         onAction={vi.fn()}
       />,
     );
@@ -66,11 +82,9 @@ describe('WhatsNewPopover', () => {
   });
 
   it('renders plain version text when no release notes exist', () => {
-    render(
-      <WhatsNewPopover versionLabel="3.2.1 [11 Dec 2026]" release={null} onAction={vi.fn()} />,
-    );
+    render(<WhatsNewPopover versionLabel="3.3.0 [12 Dec 2026]" releases={[]} onAction={vi.fn()} />);
 
-    expect(screen.getByText('3.2.1 [11 Dec 2026]')).toBeVisible();
+    expect(screen.getByText('3.3.0 [12 Dec 2026]')).toBeVisible();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

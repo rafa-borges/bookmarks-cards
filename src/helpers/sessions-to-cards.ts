@@ -29,5 +29,6 @@ export async function sessionsToCards(
     name: 'Recently Closed',
     items: cardItems,
     isNested: false,
+    isVirtual: true,
   };
 }

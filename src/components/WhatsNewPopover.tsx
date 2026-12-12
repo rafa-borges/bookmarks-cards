@@ -3,11 +3,11 @@ import type { WhatsNewAction, WhatsNewRelease } from '../data/whats-new.ts';
 
 interface WhatsNewPopoverProps {
   versionLabel: string;
-  release: WhatsNewRelease | null;
+  releases: readonly WhatsNewRelease[];
   onAction: (action: WhatsNewAction) => void;
 }
 
-export function WhatsNewPopover({ versionLabel, release, onAction }: WhatsNewPopoverProps) {
+export function WhatsNewPopover({ versionLabel, releases, onAction }: WhatsNewPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -37,11 +37,10 @@ export function WhatsNewPopover({ versionLabel, release, onAction }: WhatsNewPop
     };
   }, [isOpen]);
 
-  if (!release) {
+  const latestRelease = releases[0];
+  if (!latestRelease) {
     return <span>{versionLabel}</span>;
   }
-
-  const { action } = release;
 
   return (
     <div ref={containerRef} className="relative inline-flex items-center">
@@ -60,18 +59,13 @@ export function WhatsNewPopover({ versionLabel, release, onAction }: WhatsNewPop
       {isOpen && (
         <div
           role="dialog"
-          aria-label={`What's new in version ${release.version}`}
-          className="absolute bottom-full left-0 z-50 mb-[6px] w-[300px] rounded-[6px] border-2 border-accent bg-card-bg p-[10px] text-card-text shadow-lg"
+          aria-label={`What's new in version ${latestRelease.version}`}
+          className="absolute bottom-full left-0 z-50 mb-[6px] w-[324px] rounded-[6px] border-2 border-accent bg-card-bg p-[10px] text-card-text shadow-lg"
         >
-          <div className="mb-[6px] flex items-center justify-between gap-[6px]">
-            <div className="flex items-center gap-[6px]">
-              <span className="text-[9px] font-semibold tracking-wider text-text-muted uppercase">
-                What&apos;s new
-              </span>
-              <span className="rounded-[4px] bg-header-bg px-[5px] py-[1px] font-heading text-[10px] leading-[14px] font-semibold text-header-text">
-                v{release.version}
-              </span>
-            </div>
+          <div className="mb-[8px] flex items-center justify-between gap-[6px]">
+            <span className="text-[9px] font-semibold tracking-wider text-text-muted uppercase">
+              What&apos;s new
+            </span>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
@@ -82,43 +76,71 @@ export function WhatsNewPopover({ versionLabel, release, onAction }: WhatsNewPop
             </button>
           </div>
 
-          <ul className="m-0 list-none space-y-[5px] p-0 text-[11px] leading-[16px] text-card-text">
-            {release.highlights.map((highlight) => (
-              <li key={highlight} className="flex items-start gap-[6px]">
-                <span aria-hidden="true" className="shrink-0 font-bold text-accent">
-                  •
-                </span>
-                <span>{highlight}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col gap-[8px]">
+            {releases.map((release, index) => {
+              const isLatest = index === 0;
+              const { action } = release;
 
-          {action && (
-            <div className="mt-[8px] border-t border-card-border pt-[8px]">
-              {action.type === 'external-link' ? (
-                <a
-                  href={action.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setIsOpen(false)}
-                  className="inline-block cursor-pointer rounded-[4px] bg-header-bg px-[8px] py-[3px] font-heading text-[11px] leading-[16px] font-semibold text-header-text no-underline transition-colors hover:bg-header-hover-bg hover:text-header-hover-text"
+              return (
+                <section
+                  key={release.version}
+                  className={isLatest ? '' : 'border-t border-card-border pt-[8px]'}
                 >
-                  {action.label}
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsOpen(false);
-                    onAction(action);
-                  }}
-                  className="cursor-pointer rounded-[4px] border-0 bg-header-bg px-[8px] py-[3px] font-heading text-[11px] leading-[16px] font-semibold text-header-text transition-colors hover:bg-header-hover-bg hover:text-header-hover-text"
-                >
-                  {action.label}
-                </button>
-              )}
-            </div>
-          )}
+                  <div className="mb-[5px] flex items-center justify-between gap-[6px]">
+                    <span
+                      className={`rounded-[4px] px-[5px] py-[1px] font-heading text-[10px] leading-[14px] font-semibold ${
+                        isLatest
+                          ? 'bg-header-bg text-header-text'
+                          : 'border border-card-border bg-card-bg text-text-muted'
+                      }`}
+                    >
+                      v{release.version}
+                    </span>
+
+                    {action &&
+                      (action.type === 'external-link' ? (
+                        <a
+                          href={action.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setIsOpen(false)}
+                          className="cursor-pointer rounded-[4px] bg-header-bg px-[7px] py-[2px] font-heading text-[10px] leading-[14px] font-semibold text-header-text no-underline transition-colors hover:bg-header-hover-bg hover:text-header-hover-text"
+                        >
+                          {action.label}
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsOpen(false);
+                            onAction(action);
+                          }}
+                          className="cursor-pointer rounded-[4px] border-0 bg-header-bg px-[7px] py-[2px] font-heading text-[10px] leading-[14px] font-semibold text-header-text transition-colors hover:bg-header-hover-bg hover:text-header-hover-text"
+                        >
+                          {action.label}
+                        </button>
+                      ))}
+                  </div>
+
+                  <ul className="m-0 list-none space-y-[4px] p-0 text-[11px] leading-[15px] text-card-text">
+                    {release.highlights.map((highlight) => (
+                      <li key={highlight} className="flex items-start gap-[6px]">
+                        <span
+                          aria-hidden="true"
+                          className={`shrink-0 font-bold ${isLatest ? 'text-accent' : 'text-text-muted'}`}
+                        >
+                          •
+                        </span>
+                        <span className={isLatest ? 'text-card-text' : 'text-text-muted'}>
+                          {highlight}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
