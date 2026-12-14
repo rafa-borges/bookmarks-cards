@@ -22,13 +22,7 @@ describe('WhatsNewPopover', () => {
   it('opens with recent releases and invokes actions while closing popover', () => {
     const onAction = vi.fn();
 
-    render(
-      <WhatsNewPopover
-        versionLabel="3.3.0 [12 Dec 2026]"
-        releases={SAMPLE_RELEASES}
-        onAction={onAction}
-      />,
-    );
+    render(<WhatsNewPopover versionLabel="3.3.0" releases={SAMPLE_RELEASES} onAction={onAction} />);
 
     const trigger = screen.getByRole('button', { name: /what's new/i });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -55,13 +49,7 @@ describe('WhatsNewPopover', () => {
   });
 
   it('closes on Escape, close button, and outside click', () => {
-    render(
-      <WhatsNewPopover
-        versionLabel="3.3.0 [12 Dec 2026]"
-        releases={SAMPLE_RELEASES}
-        onAction={vi.fn()}
-      />,
-    );
+    render(<WhatsNewPopover versionLabel="3.3.0" releases={SAMPLE_RELEASES} onAction={vi.fn()} />);
 
     const trigger = screen.getByRole('button', { name: /what's new/i });
 
@@ -82,9 +70,31 @@ describe('WhatsNewPopover', () => {
   });
 
   it('renders plain version text when no release notes exist', () => {
-    render(<WhatsNewPopover versionLabel="3.3.0 [12 Dec 2026]" releases={[]} onAction={vi.fn()} />);
+    render(<WhatsNewPopover versionLabel="3.3.0" releases={[]} onAction={vi.fn()} />);
 
-    expect(screen.getByText('3.3.0 [12 Dec 2026]')).toBeVisible();
+    expect(screen.getByText('3.3.0')).toBeVisible();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows the getting started help link inside the popover when helpUrl is provided', () => {
+    render(
+      <WhatsNewPopover
+        versionLabel="3.3.0"
+        releases={SAMPLE_RELEASES}
+        helpUrl="https://example.com/getting-started"
+        onAction={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByRole('link', { name: 'Getting started documentation' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /what's new/i }));
+
+    const helpLink = screen.getByRole('link', { name: 'Getting started documentation' });
+    expect(helpLink).toBeVisible();
+    expect(helpLink).toHaveAttribute('href', 'https://example.com/getting-started');
+    expect(helpLink).toHaveAttribute('target', '_blank');
   });
 });

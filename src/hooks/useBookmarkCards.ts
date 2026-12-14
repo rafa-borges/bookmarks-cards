@@ -1,12 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { MAIN_SPACE_ID, MAIN_SPACE_NAME } from '../helpers/bookmarks-to-cards.ts';
 import { getBrowserInstance } from '../helpers/browser-instance.ts';
-import { loadBookmarkCards } from '../helpers/load-cards.ts';
-import type { BookmarkCard } from '../types/BookmarkCards.ts';
+import { loadBookmarkSpaces } from '../helpers/load-cards.ts';
+import type { BookmarkCard, BookmarkSpace } from '../types/BookmarkCards.ts';
 
 const SYNC_DEBOUNCE_MS = 50;
 
+const EMPTY_MAIN_SPACE: BookmarkSpace = {
+  id: MAIN_SPACE_ID,
+  name: MAIN_SPACE_NAME,
+  isMain: true,
+  cards: [],
+};
+
 interface UseBookmarkCardsResult {
+  spaces: BookmarkSpace[];
   cards: BookmarkCard[];
+  allCards: BookmarkCard[];
   isLoading: boolean;
 }
 
@@ -16,7 +26,7 @@ interface ChromeEventLike {
 }
 
 export function useBookmarkCards(): UseBookmarkCardsResult {
-  const [cards, setCards] = useState<BookmarkCard[]>([]);
+  const [spaces, setSpaces] = useState<BookmarkSpace[]>([EMPTY_MAIN_SPACE]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -24,12 +34,12 @@ export function useBookmarkCards(): UseBookmarkCardsResult {
     let debounceTimer: number | null = null;
     let requestId = 0;
 
-    const refreshCards = async () => {
+    const refreshSpaces = async () => {
       const currentRequestId = ++requestId;
       try {
-        const nextCards = await loadBookmarkCards();
+        const nextSpaces = await loadBookmarkSpaces();
         if (isActive && currentRequestId === requestId) {
-          setCards(nextCards);
+          setSpaces(nextSpaces.length > 0 ? nextSpaces : [EMPTY_MAIN_SPACE]);
           setIsLoading(false);
         }
       } catch (error) {
@@ -46,11 +56,11 @@ export function useBookmarkCards(): UseBookmarkCardsResult {
       }
       debounceTimer = window.setTimeout(() => {
         debounceTimer = null;
-        void refreshCards();
+        void refreshSpaces();
       }, SYNC_DEBOUNCE_MS);
     };
 
-    void refreshCards();
+    void refreshSpaces();
 
     const browser = getBrowserInstance();
     const candidateEvents: Array<ChromeEventLike | undefined> = [
@@ -80,5 +90,8 @@ export function useBookmarkCards(): UseBookmarkCardsResult {
     };
   }, []);
 
-  return { cards, isLoading };
+  const cards = useMemo(() => [...(spaces[0]?.cards ?? [])], [spaces]);
+  const allCards = useMemo(() => spaces.flatMap((space) => [...space.cards]), [spaces]);
+
+  return { spaces, cards, allCards, isLoading };
 }

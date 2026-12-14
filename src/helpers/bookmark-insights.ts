@@ -41,6 +41,7 @@ export interface BookmarkInsights {
 
 export interface AnalyzeInsightsInput {
   cards: readonly BookmarkCard[];
+  allBookmarkedCards?: readonly BookmarkCard[];
   historyItems: readonly chrome.history.HistoryItem[];
   dismissedUrls: ReadonlySet<string>;
   keptBookmarkIds: ReadonlySet<string>;
@@ -115,16 +116,18 @@ function computeCandidateScore(entry: AggregatedHistoryEntry, now: number): numb
 
 export function analyzeBookmarkInsights({
   cards,
+  allBookmarkedCards,
   historyItems,
   dismissedUrls,
   keptBookmarkIds,
   now = Date.now(),
 }: AnalyzeInsightsInput): BookmarkInsights {
   const realCards = cards.filter((card) => !card.isVirtual);
+  const existingBookmarkCards = (allBookmarkedCards ?? cards).filter((card) => !card.isVirtual);
 
-  // 1. Index all existing bookmarked normalized URLs
+  // 1. Index all existing bookmarked normalized URLs (across Main and all Spaces)
   const bookmarkedNormalized = new Set<string>();
-  for (const card of realCards) {
+  for (const card of existingBookmarkCards) {
     for (const item of card.items) {
       const normalized = normalizeUrl(item.url);
       if (normalized) {

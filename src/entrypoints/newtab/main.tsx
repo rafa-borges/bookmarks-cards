@@ -9,7 +9,7 @@ import App from './App.tsx';
 initThemeSync();
 initFontSync();
 
-const version = `${__BOOKMARKS_CARDS_VERSION__} [${__BOOKMARKS_CARDS_DATE__}]`;
+const version = __BOOKMARKS_CARDS_VERSION__;
 const rootElement = document.getElementById('root');
 
 if (!rootElement) {

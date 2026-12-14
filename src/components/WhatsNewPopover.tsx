@@ -4,10 +4,16 @@ import type { WhatsNewAction, WhatsNewRelease } from '../data/whats-new.ts';
 interface WhatsNewPopoverProps {
   versionLabel: string;
   releases: readonly WhatsNewRelease[];
+  helpUrl?: string;
   onAction: (action: WhatsNewAction) => void;
 }
 
-export function WhatsNewPopover({ versionLabel, releases, onAction }: WhatsNewPopoverProps) {
+export function WhatsNewPopover({
+  versionLabel,
+  releases,
+  helpUrl,
+  onAction,
+}: WhatsNewPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -66,14 +72,29 @@ export function WhatsNewPopover({ versionLabel, releases, onAction }: WhatsNewPo
             <span className="text-[9px] font-semibold tracking-wider text-text-muted uppercase">
               What&apos;s new
             </span>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              aria-label="Close what's new"
-              className="inline-flex h-[18px] w-[18px] cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-[13px] leading-none text-text-muted transition-colors hover:bg-item-hover-bg hover:text-item-hover-text"
-            >
-              ×
-            </button>
+            <div className="inline-flex items-center gap-[4px]">
+              {helpUrl && (
+                <a
+                  href={helpUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Getting started documentation"
+                  title="Getting started documentation"
+                  className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-[11px] leading-none no-underline transition-colors hover:bg-item-hover-bg"
+                >
+                  ℹ️
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Close what's new"
+                className="inline-flex h-[18px] w-[18px] cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-[13px] leading-none text-text-muted transition-colors hover:bg-item-hover-bg hover:text-item-hover-text"
+              >
+                ×
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-col gap-[8px]">

@@ -18,6 +18,13 @@ export interface BookmarkCard {
   readonly isVirtual?: boolean;
 }
 
+export interface BookmarkSpace {
+  readonly id: string;
+  readonly name: string;
+  readonly isMain: boolean;
+  readonly cards: readonly BookmarkCard[];
+}
+
 export function getFaviconUrl(pageUrl: string): string {
   const browser = getBrowserInstance();
   if (!pageUrl || !browser?.runtime?.getURL) {

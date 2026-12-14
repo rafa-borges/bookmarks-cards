@@ -268,4 +268,67 @@ describe('analyzeBookmarkInsights', () => {
     expect(result.cleanupCandidates.map((c) => c.id)).toEqual(['stale-work', 'key-unused']);
     expect(result.unusedBookmarkIds).toEqual(new Set(['stale-work', 'key-unused']));
   });
+
+  it('excludes secondary Space cards from unused cleanup while counting them as already bookmarked for Add suggestions', () => {
+    const archivedSpaceCard: BookmarkCard = {
+      id: 'archive-folder',
+      name: 'Old Job',
+      isNested: false,
+      items: [
+        {
+          id: 'archived-visited',
+          name: 'Archived Frequently Visited',
+          url: 'https://archived-visited.example.com/',
+          icon: '',
+          dateAdded: OLD_DATE,
+          parentId: 'archive-folder',
+          index: 0,
+        },
+        {
+          id: 'archived-dormant',
+          name: 'Dormant Archived Link',
+          url: 'https://archived-dormant.example.com/',
+          icon: '',
+          dateAdded: OLD_DATE,
+          parentId: 'archive-folder',
+          index: 1,
+        },
+      ],
+    };
+
+    const historyItems: chrome.history.HistoryItem[] = [
+      {
+        id: 'h-archived',
+        url: 'https://archived-visited.example.com/',
+        title: 'Archived Frequently Visited',
+        visitCount: 20,
+        lastVisitTime: NOW - DAY_MS,
+      },
+      {
+        id: 'h-new',
+        url: 'https://brand-new-candidate.example.com/',
+        title: 'Fresh Candidate',
+        visitCount: 10,
+        lastVisitTime: NOW - DAY_MS,
+      },
+    ];
+
+    const result = analyzeBookmarkInsights({
+      cards: fixtureCards,
+      allBookmarkedCards: [...fixtureCards, archivedSpaceCard],
+      historyItems,
+      dismissedUrls: new Set(),
+      keptBookmarkIds: new Set(['kept-old']),
+      now: NOW,
+    });
+
+    // Archived URL already exists in a secondary space -> should NOT appear in Add candidates
+    expect(result.addCandidates.map((c) => c.url)).toEqual([
+      'https://brand-new-candidate.example.com/',
+    ]);
+
+    // Dormant bookmark inside the secondary space -> should NOT appear in Cleanup or unused dimming
+    expect(result.unusedBookmarkIds.has('archived-dormant')).toBe(false);
+    expect(result.cleanupCandidates.some((c) => c.id === 'archived-dormant')).toBe(false);
+  });
 });

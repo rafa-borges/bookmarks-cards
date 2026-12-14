@@ -206,4 +206,56 @@ describe('BookmarksCards', () => {
     expect(ctrlClick).toBe(true);
     expect(onSwitchToTab).not.toHaveBeenCalled();
   });
+
+  it('pins Main Key Links on secondary spaces and renders all secondary cards without slicing', () => {
+    const archiveCards: BookmarkCard[] = [
+      {
+        id: 'archive-root',
+        name: 'Archive',
+        isNested: false,
+        items: [{ id: 'a1', name: 'Old Site', url: 'https://old.example.com', icon: '' }],
+      },
+      {
+        id: 'archive-sub',
+        name: '2025 Taxes',
+        isNested: false,
+        items: [{ id: 'a2', name: 'Tax Filing', url: 'https://tax.example.com', icon: '' }],
+      },
+    ];
+
+    render(
+      <BookmarksCards
+        cards={archiveCards}
+        keyLinksCard={fixtureCards[0]}
+        isSecondarySpace
+        spaceId="archive"
+        spaceName="Archive"
+        slideDirection="next"
+        onCardClick={vi.fn()}
+      />,
+    );
+
+    // Pinned Key Links bar remains visible
+    expect(screen.getByRole('link', { name: 'Mail' })).toBeInTheDocument();
+    // Both secondary cards render (first card is NOT eaten by Key Links)
+    expect(screen.getByRole('link', { name: 'Old Site' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Tax Filing' })).toBeInTheDocument();
+  });
+
+  it('renders a helpful empty state when an empty secondary space is active', () => {
+    render(
+      <BookmarksCards
+        cards={[]}
+        keyLinksCard={fixtureCards[0]}
+        isSecondarySpace
+        spaceId="archive"
+        spaceName="Archive"
+        onCardClick={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: 'Mail' })).toBeInTheDocument();
+    expect(screen.getByText('Archive is empty')).toBeVisible();
+    expect(screen.getByText('[Archive]')).toBeVisible();
+  });
 });

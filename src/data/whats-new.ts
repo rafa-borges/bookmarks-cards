@@ -28,6 +28,21 @@ export const WHATS_NEW_STORAGE_KEY = 'bookmarks-cards-last-seen-version';
  */
 export const RECENT_WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: '26.12.0',
+    summary:
+      'Spaces & Auto Split View — organize workspaces with [Folder] names and auto-unsplit tabs on small screens.',
+    highlights: [
+      'Wrap any top-level bookmark folder name in brackets (e.g. [Archive]) to turn it into a Space.',
+      'Switch spaces from the footer switcher, with ←/→ or 1–9 keys, or a two-finger swipe.',
+      'Auto Split View: optionally un-split views below 1600 px and restore them on wider screens.',
+    ],
+    action: {
+      type: 'external-link',
+      label: 'How it works',
+      url: 'https://github.com/rafa-borges/bookmarks-cards/blob/master/docs/getting-started.md',
+    },
+  },
+  {
     version: '3.3.0',
     summary: 'Bookmark Insights — spot frequent links to save and unused bookmarks to clean up.',
     highlights: [

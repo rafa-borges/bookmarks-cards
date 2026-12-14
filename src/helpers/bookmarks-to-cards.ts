@@ -1,60 +1,133 @@
-import { type BookmarkCard, type BookmarkCardItem, getFaviconUrl } from '../types/BookmarkCards.ts';
+import {
+  type BookmarkCard,
+  type BookmarkCardItem,
+  type BookmarkSpace,
+  getFaviconUrl,
+} from '../types/BookmarkCards.ts';
+
+export const MAIN_SPACE_ID = 'main';
+export const MAIN_SPACE_NAME = 'Main';
+
+const SPACE_FOLDER_PATTERN = /^\[(.+)\]$/;
+
+export function parseSpaceFolderName(title: string): string | null {
+  const match = SPACE_FOLDER_PATTERN.exec(title.trim());
+  const parsed = match?.[1]?.trim();
+  return parsed ? parsed : null;
+}
+
+function extractDirectItems(bookmarkNode: chrome.bookmarks.BookmarkTreeNode): BookmarkCardItem[] {
+  const items: BookmarkCardItem[] = [];
+  for (const bookmark of bookmarkNode.children ?? []) {
+    if (bookmark.url) {
+      items.push({
+        id: bookmark.id,
+        name: bookmark.title,
+        url: bookmark.url,
+        icon: getFaviconUrl(bookmark.url),
+        dateAdded: bookmark.dateAdded,
+        parentId: bookmark.parentId ?? bookmarkNode.id,
+        index: bookmark.index,
+      });
+    }
+  }
+  return items;
+}
+
+function collectSubtreeCards(
+  bookmarkNode: chrome.bookmarks.BookmarkTreeNode,
+  cards: BookmarkCard[],
+  prefix: string,
+  isNested: boolean,
+  isRootContainer: boolean,
+  overrideTitle?: string,
+): void {
+  const children = bookmarkNode.children;
+  if (!children) {
+    return;
+  }
+
+  const cardItems = extractDirectItems(bookmarkNode);
+  const title = overrideTitle ?? bookmarkNode.title;
+
+  if (cardItems.length > 0) {
+    cards.push({
+      id: bookmarkNode.id,
+      name: prefix + title,
+      items: cardItems,
+      isNested,
+    });
+  }
+
+  for (const childNode of children) {
+    if (childNode.children) {
+      const nextPrefix = isRootContainer ? prefix : `${prefix}${title} → `;
+      const nextIsNested = !isRootContainer;
+      collectSubtreeCards(childNode, cards, nextPrefix, nextIsNested, false);
+    }
+  }
+}
+
+export async function bookmarksToSpaces(
+  getBookmarksTree: () => Promise<chrome.bookmarks.BookmarkTreeNode[]>,
+): Promise<BookmarkSpace[]> {
+  const mainCards: BookmarkCard[] = [];
+  const secondarySpaces: BookmarkSpace[] = [];
+  const bookmarkTreeNodes = await getBookmarksTree();
+
+  for (const topTreeNode of bookmarkTreeNodes) {
+    for (const categoryTreeNode of topTreeNode.children ?? []) {
+      const children = categoryTreeNode.children;
+      if (!children) {
+        continue;
+      }
+
+      const categoryItems = extractDirectItems(categoryTreeNode);
+      if (categoryItems.length > 0) {
+        mainCards.push({
+          id: categoryTreeNode.id,
+          name: categoryTreeNode.title,
+          items: categoryItems,
+          isNested: false,
+        });
+      }
+
+      for (const childNode of children) {
+        if (!childNode.children) {
+          continue;
+        }
+
+        const spaceName = parseSpaceFolderName(childNode.title);
+        if (spaceName) {
+          const spaceCards: BookmarkCard[] = [];
+          collectSubtreeCards(childNode, spaceCards, '', false, true, spaceName);
+          secondarySpaces.push({
+            id: childNode.id,
+            name: spaceName,
+            isMain: false,
+            cards: spaceCards,
+          });
+        } else {
+          collectSubtreeCards(childNode, mainCards, '', false, false);
+        }
+      }
+    }
+  }
+
+  return [
+    {
+      id: MAIN_SPACE_ID,
+      name: MAIN_SPACE_NAME,
+      isMain: true,
+      cards: mainCards,
+    },
+    ...secondarySpaces,
+  ];
+}
 
 export async function bookmarksToCards(
   getBookmarksTree: () => Promise<chrome.bookmarks.BookmarkTreeNode[]>,
 ): Promise<BookmarkCard[]> {
-  const cards: BookmarkCard[] = [];
-  const bookmarkTreeNodes = await getBookmarksTree();
-
-  function bookmarkNodeToCard(
-    bookmarkNode: chrome.bookmarks.BookmarkTreeNode,
-    prefix: string,
-    isNested: boolean,
-  ): void {
-    const children = bookmarkNode.children;
-    if (!children) {
-      return;
-    }
-
-    const cardItems: BookmarkCardItem[] = [];
-    for (const bookmark of children) {
-      if (bookmark.url) {
-        cardItems.push({
-          id: bookmark.id,
-          name: bookmark.title,
-          url: bookmark.url,
-          icon: getFaviconUrl(bookmark.url),
-          dateAdded: bookmark.dateAdded,
-          parentId: bookmark.parentId ?? bookmarkNode.id,
-          index: bookmark.index,
-        });
-      }
-    }
-
-    if (cardItems.length > 0) {
-      cards.push({
-        id: bookmarkNode.id,
-        name: prefix + bookmarkNode.title,
-        items: cardItems,
-        isNested,
-      });
-    }
-
-    for (const childNode of children) {
-      if (childNode.children) {
-        const nextPrefix =
-          bookmarkNode.parentId === '0' ? prefix : `${prefix}${bookmarkNode.title} → `;
-        const nextIsNested = bookmarkNode.parentId !== '0';
-        bookmarkNodeToCard(childNode, nextPrefix, nextIsNested);
-      }
-    }
-  }
-
-  for (const topTreeNode of bookmarkTreeNodes) {
-    for (const categoryTreeNode of topTreeNode.children ?? []) {
-      bookmarkNodeToCard(categoryTreeNode, '', false);
-    }
-  }
-
-  return cards;
+  const spaces = await bookmarksToSpaces(getBookmarksTree);
+  return [...(spaces[0]?.cards ?? [])];
 }

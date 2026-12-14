@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as browserInstance from '../helpers/browser-instance.ts';
 import * as loadCardsModule from '../helpers/load-cards.ts';
-import type { BookmarkCard } from '../types/BookmarkCards.ts';
+import type { BookmarkCard, BookmarkSpace } from '../types/BookmarkCards.ts';
 import { useBookmarkCards } from './useBookmarkCards.ts';
 
 function createMockEvent() {
@@ -28,6 +28,20 @@ const initialCards: BookmarkCard[] = [
   },
 ];
 
+const archiveCards: BookmarkCard[] = [
+  {
+    id: '2',
+    name: 'Archive',
+    isNested: false,
+    items: [{ id: '20', name: 'Old', url: 'https://old.example.com', icon: '' }],
+  },
+];
+
+const initialSpaces: BookmarkSpace[] = [
+  { id: 'main', name: 'Main', isMain: true, cards: initialCards },
+  { id: 'archive', name: 'Archive', isMain: false, cards: archiveCards },
+];
+
 const updatedCards: BookmarkCard[] = [
   {
     id: '1',
@@ -40,15 +54,21 @@ const updatedCards: BookmarkCard[] = [
   },
 ];
 
+const updatedSpaces: BookmarkSpace[] = [
+  { id: 'main', name: 'Main', isMain: true, cards: updatedCards },
+];
+
 describe('useBookmarkCards', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  it('loads bookmark cards on mount and updates loading state', async () => {
+  it('loads bookmark spaces on mount and exposes Main cards and allCards', async () => {
     vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
-    const loadSpy = vi.spyOn(loadCardsModule, 'loadBookmarkCards').mockResolvedValue(initialCards);
+    const loadSpy = vi
+      .spyOn(loadCardsModule, 'loadBookmarkSpaces')
+      .mockResolvedValue(initialSpaces);
 
     const { result } = renderHook(() => useBookmarkCards());
 
@@ -58,7 +78,9 @@ describe('useBookmarkCards', () => {
 
     expect(loadSpy).toHaveBeenCalledTimes(1);
     expect(result.current.isLoading).toBe(false);
+    expect(result.current.spaces).toEqual(initialSpaces);
     expect(result.current.cards).toEqual(initialCards);
+    expect(result.current.allCards).toEqual([...initialCards, ...archiveCards]);
   });
 
   it('subscribes to bookmark and session events, coalesces bursts, and cleans up on unmount', async () => {
@@ -85,9 +107,9 @@ describe('useBookmarkCards', () => {
     } as unknown as typeof chrome);
 
     const loadSpy = vi
-      .spyOn(loadCardsModule, 'loadBookmarkCards')
-      .mockResolvedValueOnce(initialCards)
-      .mockResolvedValueOnce(updatedCards);
+      .spyOn(loadCardsModule, 'loadBookmarkSpaces')
+      .mockResolvedValueOnce(initialSpaces)
+      .mockResolvedValueOnce(updatedSpaces);
 
     const { result, unmount } = renderHook(() => useBookmarkCards());
 
@@ -96,6 +118,7 @@ describe('useBookmarkCards', () => {
     });
 
     expect(result.current.cards).toEqual(initialCards);
+    expect(result.current.spaces).toEqual(initialSpaces);
     expect(onCreated.size()).toBe(1);
     expect(onRemoved.size()).toBe(1);
     expect(onChanged.size()).toBe(1);
@@ -116,6 +139,7 @@ describe('useBookmarkCards', () => {
 
     expect(loadSpy).toHaveBeenCalledTimes(2);
     expect(result.current.cards).toEqual(updatedCards);
+    expect(result.current.spaces).toEqual(updatedSpaces);
 
     unmount();
 

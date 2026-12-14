@@ -62,7 +62,7 @@ pnpm publish:chrome -- --dry-run
 
 ## Releasing Locally (Primary Flow)
 
-1. Bump `"version"` in `package.json` (must be strictly higher than the version currently on the Chrome Web Store) and commit your changes.
+1. Bump `"version"` in `package.json` using date-based versioning (`YY.M.N`: 2-digit year, non-zero-padded month `1`–`12`, and a 0-based monthly release counter — e.g. `26.12.0`, `26.12.1`, `27.1.0`; never zero-pad months as Chrome rejects leading zeros in MV3 manifest versions) and commit your changes.
 2. Run:
 
    ```bash

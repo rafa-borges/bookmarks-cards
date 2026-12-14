@@ -79,7 +79,10 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
-export function useBookmarkInsights(cards: readonly BookmarkCard[]): UseBookmarkInsightsResult {
+export function useBookmarkInsights(
+  cards: readonly BookmarkCard[],
+  allBookmarkedCards?: readonly BookmarkCard[],
+): UseBookmarkInsightsResult {
   const [hasHistoryPermission, setHasHistoryPermission] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [historyItems, setHistoryItems] = useState<chrome.history.HistoryItem[]>([]);
@@ -290,11 +293,19 @@ export function useBookmarkInsights(cards: readonly BookmarkCard[]): UseBookmark
 
     return analyzeBookmarkInsights({
       cards,
+      allBookmarkedCards,
       historyItems,
       dismissedUrls,
       keptBookmarkIds,
     });
-  }, [cards, dismissedUrls, hasHistoryPermission, historyItems, keptBookmarkIds]);
+  }, [
+    allBookmarkedCards,
+    cards,
+    dismissedUrls,
+    hasHistoryPermission,
+    historyItems,
+    keptBookmarkIds,
+  ]);
 
   return {
     hasHistoryPermission,
