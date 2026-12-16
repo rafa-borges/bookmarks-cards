@@ -258,4 +258,96 @@ describe('BookmarksCards', () => {
     expect(screen.getByText('Archive is empty')).toBeVisible();
     expect(screen.getByText('[Archive]')).toBeVisible();
   });
+
+  it('never promotes a virtual card at index 0 to Key Links and preserves it in standard cards', () => {
+    const virtualOnlyCards: BookmarkCard[] = [
+      {
+        id: 'trending-content',
+        name: 'Trending Content',
+        isNested: false,
+        isVirtual: true,
+        items: [
+          {
+            id: 't1',
+            name: 'Top Docs',
+            url: 'https://docs.example.com',
+            icon: '',
+            badge: '14',
+            tooltip: '14 visits in the last 10 days',
+          },
+        ],
+      },
+    ];
+
+    render(<BookmarksCards cards={virtualOnlyCards} keyLinksCard={null} onCardClick={vi.fn()} />);
+
+    expect(screen.queryByRole('region', { name: 'Trending Content' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trending Content' })).toBeInTheDocument();
+    const topLink = screen.getByRole('link', { name: 'Top Docs' });
+    expect(topLink).toHaveAttribute('title', '14 visits in the last 10 days');
+    expect(topLink.querySelector('[data-item-badge="true"]')).toHaveTextContent('14');
+  });
+
+  it('fades item badge on hover/focus when the link is also an open tab to avoid overlapping OpenTabIndicator', () => {
+    const cardsWithBadge: BookmarkCard[] = [
+      {
+        id: 'key',
+        name: 'Key Links',
+        isNested: false,
+        items: [{ id: 'k1', name: 'Mail', url: 'https://mail.example.com', icon: '' }],
+      },
+      {
+        id: 'trending-content',
+        name: 'Trending Content',
+        isNested: false,
+        isVirtual: true,
+        items: [
+          {
+            id: 't1',
+            name: 'Open Trending',
+            url: 'https://open.example.com',
+            icon: '',
+            badge: '22',
+            tooltip: '22 visits in the last 10 days',
+          },
+          {
+            id: 't2',
+            name: 'Closed Trending',
+            url: 'https://closed.example.com',
+            icon: '',
+            badge: '7',
+            tooltip: '7 visits in the last 10 days',
+          },
+        ],
+      },
+    ];
+
+    const openTabsByUrl = new Map([['https://open.example.com/', { tabId: 5, windowId: 1 }]]);
+
+    render(
+      <BookmarksCards
+        cards={cardsWithBadge}
+        onCardClick={vi.fn()}
+        openTabsByUrl={openTabsByUrl}
+        onSwitchToTab={vi.fn()}
+      />,
+    );
+
+    const openLink = screen.getByRole('link', { name: 'Open Trending' });
+    const openBadge = openLink.querySelector('[data-item-badge="true"]');
+    expect(openBadge).toHaveTextContent('22');
+    expect(openBadge?.className).toContain('group-hover:opacity-0');
+    expect(openBadge?.className).toContain('group-focus-visible:opacity-0');
+    expect(openLink.querySelector('[data-open-tab-indicator="true"]')).toBeInTheDocument();
+    expect(openLink).toHaveAttribute(
+      'title',
+      'Already open — click to switch tab · 22 visits in the last 10 days',
+    );
+
+    const closedLink = screen.getByRole('link', { name: 'Closed Trending' });
+    const closedBadge = closedLink.querySelector('[data-item-badge="true"]');
+    expect(closedBadge).toHaveTextContent('7');
+    expect(closedBadge?.className).not.toContain('group-hover:opacity-0');
+    expect(closedLink).toHaveAttribute('title', '7 visits in the last 10 days');
+  });
 });

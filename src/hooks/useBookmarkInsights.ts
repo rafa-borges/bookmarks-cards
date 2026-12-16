@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AddCandidate,
   analyzeBookmarkInsights,
@@ -9,6 +9,7 @@ import {
 } from '../helpers/bookmark-insights.ts';
 import { getBrowserInstance } from '../helpers/browser-instance.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
+import { type UseHistoryPermissionResult, useHistoryPermission } from './useHistoryPermission.ts';
 
 export const INSIGHTS_DISMISSED_KEY = 'bookmarks-cards-insights-dismissed';
 export const INSIGHTS_KEPT_KEY = 'bookmarks-cards-insights-kept';
@@ -82,8 +83,19 @@ function isStringArray(value: unknown): value is string[] {
 export function useBookmarkInsights(
   cards: readonly BookmarkCard[],
   allBookmarkedCards?: readonly BookmarkCard[],
+  sharedHistoryPermission?: UseHistoryPermissionResult,
 ): UseBookmarkInsightsResult {
-  const [hasHistoryPermission, setHasHistoryPermission] = useState(false);
+  const internalHistoryPermission = useHistoryPermission({
+    enabled: !sharedHistoryPermission,
+  });
+  const historyPermission = sharedHistoryPermission ?? internalHistoryPermission;
+  const {
+    hasHistoryPermission,
+    isHistoryApiAvailable,
+    requestHistoryPermission,
+    revokeHistoryPermission,
+  } = historyPermission;
+
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [historyItems, setHistoryItems] = useState<chrome.history.HistoryItem[]>([]);
   const [dismissedUrls, setDismissedUrls] = useState<Set<string>>(() => {
@@ -99,8 +111,7 @@ export function useBookmarkInsights(
     return typeof stored === 'boolean' ? stored : true;
   });
   const [lastRemoved, setLastRemoved] = useState<RemovedBookmarkUndo | null>(null);
-
-  const isHistoryApiAvailable = Boolean(getBrowserInstance()?.permissions?.request);
+  const loadRequestIdRef = useRef(0);
 
   const loadHistory = useCallback(async () => {
     const browser = getBrowserInstance();
@@ -108,6 +119,7 @@ export function useBookmarkInsights(
       return;
     }
 
+    const currentRequestId = ++loadRequestIdRef.current;
     setIsAnalyzing(true);
     try {
       const items = await browser.history.search({
@@ -115,15 +127,19 @@ export function useBookmarkInsights(
         startTime: Date.now() - HISTORY_WINDOW_DAYS * DAY_MS,
         maxResults: 10000,
       });
-      setHistoryItems(items);
+      if (currentRequestId === loadRequestIdRef.current) {
+        setHistoryItems(items);
+      }
     } catch (error) {
       console.error('Failed to search browsing history:', error);
     } finally {
-      setIsAnalyzing(false);
+      if (currentRequestId === loadRequestIdRef.current) {
+        setIsAnalyzing(false);
+      }
     }
   }, []);
 
-  // Hydrate permission state and saved preferences on mount
+  // Hydrate saved preferences on mount
   useEffect(() => {
     let isActive = true;
     const browser = getBrowserInstance();
@@ -154,64 +170,23 @@ export function useBookmarkInsights(
         });
     }
 
-    if (browser?.permissions?.contains) {
-      void Promise.resolve(browser.permissions.contains({ permissions: ['history'] }))
-        .then((granted) => {
-          if (!isActive) {
-            return;
-          }
-          setHasHistoryPermission(Boolean(granted));
-          if (granted) {
-            void loadHistory();
-          }
-        })
-        .catch((error) => {
-          console.error('Failed to check history permission:', error);
-        });
-    }
-
     return () => {
       isActive = false;
     };
-  }, [loadHistory]);
+  }, []);
 
-  // Must invoke permissions.request synchronously in the user gesture turn (no await before it)
-  const requestHistoryPermission = useCallback(async (): Promise<boolean> => {
-    const browser = getBrowserInstance();
-    if (!browser?.permissions?.request) {
-      return false;
-    }
-
-    try {
-      const granted = await browser.permissions.request({ permissions: ['history'] });
-      setHasHistoryPermission(Boolean(granted));
-      if (granted) {
-        await loadHistory();
-      }
-      return Boolean(granted);
-    } catch (error) {
-      console.error('Failed to request history permission:', error);
-      return false;
-    }
-  }, [loadHistory]);
-
-  const revokeHistoryPermission = useCallback(async (): Promise<void> => {
-    const browser = getBrowserInstance();
-    if (!browser?.permissions?.remove) {
+  // Sync history analysis with shared history permission state
+  useEffect(() => {
+    if (hasHistoryPermission) {
+      void loadHistory();
       return;
     }
 
-    try {
-      const removed = await browser.permissions.remove({ permissions: ['history'] });
-      if (removed) {
-        setHasHistoryPermission(false);
-        setHistoryItems([]);
-        setLastRemoved(null);
-      }
-    } catch (error) {
-      console.error('Failed to revoke history permission:', error);
-    }
-  }, []);
+    loadRequestIdRef.current += 1;
+    setHistoryItems([]);
+    setLastRemoved(null);
+    setIsAnalyzing(false);
+  }, [hasHistoryPermission, loadHistory]);
 
   const refresh = useCallback(async () => {
     if (!hasHistoryPermission) {

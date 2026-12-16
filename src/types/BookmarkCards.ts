@@ -8,6 +8,8 @@ export interface BookmarkCardItem {
   readonly dateAdded?: number;
   readonly parentId?: string;
   readonly index?: number;
+  readonly badge?: string;
+  readonly tooltip?: string;
 }
 
 export interface BookmarkCard {

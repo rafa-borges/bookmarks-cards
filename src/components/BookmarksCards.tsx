@@ -32,8 +32,13 @@ function BookmarksCards({
   onSwitchToTab,
   searchSlot,
 }: BookmarksCardsProps) {
-  const resolvedKeyCard = keyLinksCard === undefined ? (cards[0] ?? null) : keyLinksCard;
-  const standardCards = isSecondarySpace ? cards : cards.slice(1);
+  const resolvedKeyCard =
+    keyLinksCard === undefined ? (cards[0] && !cards[0].isVirtual ? cards[0] : null) : keyLinksCard;
+  const standardCards = isSecondarySpace
+    ? cards
+    : resolvedKeyCard && cards[0]?.id === resolvedKeyCard.id
+      ? cards.slice(1)
+      : cards;
 
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
 

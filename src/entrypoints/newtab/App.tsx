@@ -15,14 +15,17 @@ import { WhatsNewPopover } from '../../components/WhatsNewPopover.tsx';
 import { RECENT_WHATS_NEW, type WhatsNewAction } from '../../data/whats-new.ts';
 import { cardClicked } from '../../helpers/card-handlers.ts';
 import { switchToOpenTab } from '../../helpers/open-tabs.ts';
+import { insertTrendingCard } from '../../helpers/trending-content.ts';
 import { useBookmarkCards } from '../../hooks/useBookmarkCards.ts';
 import { useBookmarkInsights } from '../../hooks/useBookmarkInsights.ts';
 import { useExtensionSettings } from '../../hooks/useExtensionSettings.ts';
 import { useFont } from '../../hooks/useFont.ts';
+import { useHistoryPermission } from '../../hooks/useHistoryPermission.ts';
 import { useOpenTabs } from '../../hooks/useOpenTabs.ts';
 import { useSpaceNavigation } from '../../hooks/useSpaceNavigation.ts';
 import { useSplitView } from '../../hooks/useSplitView.ts';
 import { useTheme } from '../../hooks/useTheme.ts';
+import { useTrendingContent } from '../../hooks/useTrendingContent.ts';
 import { useWhatsNew } from '../../hooks/useWhatsNew.ts';
 
 interface AppProps {
@@ -30,10 +33,25 @@ interface AppProps {
 }
 
 function App({ version }: AppProps) {
-  const { settings, updateRecentlyClosed } = useExtensionSettings();
-  const { spaces, cards, allCards } = useBookmarkCards({
+  const { settings, updateRecentlyClosed, updateTrendingContent } = useExtensionSettings();
+  const historyPermission = useHistoryPermission();
+  const {
+    spaces: bookmarkSpaces,
+    cards: bookmarkCards,
+    allCards: allBookmarkCards,
+  } = useBookmarkCards({
     recentlyClosed: settings.recentlyClosed,
   });
+  const { trendingCard } = useTrendingContent({
+    enabled: settings.trendingContent.enabled,
+    limit: settings.trendingContent.limit,
+    hasHistoryPermission: historyPermission.hasHistoryPermission,
+  });
+  const spaces = useMemo(
+    () => insertTrendingCard(bookmarkSpaces, trendingCard),
+    [bookmarkSpaces, trendingCard],
+  );
+  const cards = useMemo(() => [...(spaces[0]?.cards ?? [])], [spaces]);
   const openTabsByUrl = useOpenTabs();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [activeSettingsSection, setActiveSettingsSection] = useState<string>(APPEARANCE_SECTION_ID);
@@ -45,7 +63,7 @@ function App({ version }: AppProps) {
   });
   const { theme, isSpaceOverride, setTheme, resetSpaceTheme } = useTheme(activeSpace);
   const { font, setFont } = useFont();
-  const insightsState = useBookmarkInsights(cards, allCards);
+  const insightsState = useBookmarkInsights(bookmarkCards, allBookmarkCards, historyPermission);
   const splitViewState = useSplitView();
   const { release, isBannerVisible, dismiss } = useWhatsNew();
   const footerRef = useRef<HTMLElement>(null);
@@ -71,11 +89,24 @@ function App({ version }: AppProps) {
           <CardsSection
             recentlyClosed={settings.recentlyClosed}
             onUpdateRecentlyClosed={updateRecentlyClosed}
+            trendingContent={settings.trendingContent}
+            onUpdateTrendingContent={updateTrendingContent}
+            hasHistoryPermission={historyPermission.hasHistoryPermission}
+            onRequestHistoryPermission={historyPermission.requestHistoryPermission}
+            onRevokeHistoryPermission={historyPermission.revokeHistoryPermission}
           />
         ),
       },
     ],
-    [settings.recentlyClosed, updateRecentlyClosed],
+    [
+      historyPermission.hasHistoryPermission,
+      historyPermission.requestHistoryPermission,
+      historyPermission.revokeHistoryPermission,
+      settings.recentlyClosed,
+      settings.trendingContent,
+      updateRecentlyClosed,
+      updateTrendingContent,
+    ],
   );
 
   const unusedBookmarkIds =
@@ -83,7 +114,7 @@ function App({ version }: AppProps) {
       ? insightsState.insights.unusedBookmarkIds
       : undefined;
 
-  const mainKeyLinksCard = cards[0] ?? null;
+  const mainKeyLinksCard = cards[0] && !cards[0].isVirtual ? cards[0] : null;
 
   return (
     <>
@@ -135,14 +166,14 @@ function App({ version }: AppProps) {
             onActiveSectionChange={setActiveSettingsSection}
           />
           <InsightsModal
-            cards={cards}
+            cards={bookmarkCards}
             insightsState={insightsState}
             isOpen={isInsightsOpen}
             onOpenChange={setIsInsightsOpen}
           />
           <SplitViewPopover
             splitViewState={splitViewState}
-            bookmarkCards={allCards}
+            bookmarkCards={allBookmarkCards}
             isOpen={isSplitViewOpen}
             onOpenChange={setIsSplitViewOpen}
           />

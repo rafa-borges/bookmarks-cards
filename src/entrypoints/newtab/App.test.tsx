@@ -410,4 +410,172 @@ describe('App What’s New integration', () => {
       'true',
     );
   });
+
+  it('enables Trending Content from Settings with optional history permission, renders first after Key Links, and syncs revocation', async () => {
+    if (LATEST_WHATS_NEW) {
+      window.localStorage.setItem(WHATS_NEW_STORAGE_KEY, LATEST_WHATS_NEW.version);
+    }
+
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const permissionsRequest = vi.fn().mockResolvedValue(true);
+    const permissionsRemove = vi.fn().mockResolvedValue(true);
+    const historySearch = vi.fn().mockResolvedValue([
+      {
+        id: 'h1',
+        url: 'https://roadmap.example.com', // Also bookmarked — must still appear in Trending
+        title: 'Roadmap - Work',
+        visitCount: 20,
+        lastVisitTime: now - dayMs,
+      },
+      {
+        id: 'h2',
+        url: 'https://news.example.com',
+        title: 'Daily News - Feed',
+        visitCount: 100, // High lifetime visits, only 1 in last 10 days
+        lastVisitTime: now - 2 * dayMs,
+      },
+      {
+        id: 'h3',
+        url: 'https://docs.example.com/rfc',
+        title: 'RFC Doc - Docs',
+        visitCount: 5,
+        lastVisitTime: now - 3 * dayMs,
+      },
+    ]);
+    const getVisits = vi.fn().mockImplementation(async ({ url }: { url: string }) => {
+      if (url === 'https://roadmap.example.com') {
+        return [
+          { id: 'v1', visitTime: now - dayMs },
+          { id: 'v2', visitTime: now - 2 * dayMs },
+          { id: 'v3', visitTime: now - 3 * dayMs },
+        ];
+      }
+      if (url === 'https://docs.example.com/rfc') {
+        return [
+          { id: 'v4', visitTime: now - 3 * dayMs },
+          { id: 'v5', visitTime: now - 4 * dayMs },
+        ];
+      }
+      return [
+        { id: 'v6', visitTime: now - 2 * dayMs },
+        { id: 'v7', visitTime: now - 30 * dayMs },
+      ];
+    });
+
+    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+      runtime: {
+        getURL: (path: string) => `chrome-extension://test-id${path}`,
+      },
+      bookmarks: {
+        getTree: vi.fn().mockResolvedValue([
+          {
+            id: '0',
+            title: '',
+            children: [
+              {
+                id: '1',
+                parentId: '0',
+                title: 'Bookmarks Bar',
+                children: [
+                  { id: 'k1', title: 'Gmail', url: 'https://mail.google.com' },
+                  {
+                    id: 'f1',
+                    parentId: '1',
+                    title: 'Daily Work',
+                    children: [{ id: 'w1', title: 'Roadmap', url: 'https://roadmap.example.com' }],
+                  },
+                  {
+                    id: 's1',
+                    parentId: '1',
+                    title: '[Archive]',
+                    children: [
+                      {
+                        id: 'af1',
+                        parentId: 's1',
+                        title: '2025 Projects',
+                        children: [
+                          { id: 'a1', title: 'Old Spec', url: 'https://spec.example.com' },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ]),
+      },
+      permissions: {
+        contains: vi.fn().mockResolvedValue(false),
+        request: permissionsRequest,
+        remove: permissionsRemove,
+      },
+      history: {
+        search: historySearch,
+        getVisits,
+      },
+      storage: {
+        sync: {
+          get: vi.fn().mockResolvedValue({}),
+          set: vi.fn().mockResolvedValue(undefined),
+        },
+      },
+    } as unknown as typeof chrome);
+
+    render(<App version="26.12.0" />);
+
+    expect(await screen.findByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
+    // Disabled by default: Trending Content does not render and history is not queried
+    expect(screen.queryByRole('button', { name: 'Trending Content' })).not.toBeInTheDocument();
+    expect(historySearch).not.toHaveBeenCalled();
+
+    // Open Settings → Cards and toggle Trending Content ON
+    fireEvent.click(screen.getByRole('button', { name: /settings \(theme:/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Cards' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Show Trending Content card' }));
+
+    expect(permissionsRequest).toHaveBeenCalledWith({ permissions: ['history'] });
+
+    const trendingHeader = await screen.findByRole('button', { name: 'Trending Content' });
+    const workHeader = screen.getByRole('button', { name: 'Daily Work' });
+    // Trending Content must appear BEFORE the first bookmark folder card
+    expect(
+      trendingHeader.compareDocumentPosition(workHeader) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Top item is Roadmap (3 visits), then RFC Doc (2 visits), then Daily News (1 visit)
+    const trendingSection = trendingHeader.closest('section');
+    expect(trendingSection).not.toBeNull();
+    const trendingLinks = Array.from(trendingSection?.querySelectorAll('a') ?? []);
+    expect(trendingLinks.map((link) => link.getAttribute('href'))).toEqual([
+      'https://roadmap.example.com',
+      'https://docs.example.com/rfc',
+      'https://news.example.com',
+    ]);
+    expect(
+      trendingLinks.map((link) => link.querySelector('[data-item-badge="true"]')?.textContent),
+    ).toEqual(['3', '2', '1']);
+
+    // Switch to Archive space: Trending Content does NOT appear on secondary spaces
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Archive' }));
+    expect(screen.queryByRole('button', { name: 'Trending Content' })).not.toBeInTheDocument();
+
+    // Back to Main, revoke history access from Settings: Trending Content disappears immediately
+    fireEvent.click(screen.getByRole('tab', { name: 'Main' }));
+    expect(screen.getByRole('button', { name: 'Trending Content' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /settings \(theme:/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke history access' }));
+
+    await waitFor(() => {
+      expect(permissionsRemove).toHaveBeenCalledWith({ permissions: ['history'] });
+      expect(screen.queryByRole('button', { name: 'Trending Content' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('switch', { name: 'Show Trending Content card' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+  });
 });
