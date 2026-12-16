@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { OpenTabTarget } from '../helpers/open-tabs.ts';
 import type { SpaceSlideDirection } from '../hooks/useSpaceNavigation.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
@@ -16,6 +16,7 @@ interface BookmarksCardsProps {
   unusedBookmarkIds?: ReadonlySet<string>;
   openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
   onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
+  searchSlot?: ReactNode;
 }
 
 function BookmarksCards({
@@ -29,6 +30,7 @@ function BookmarksCards({
   unusedBookmarkIds,
   openTabsByUrl,
   onSwitchToTab,
+  searchSlot,
 }: BookmarksCardsProps) {
   const resolvedKeyCard = keyLinksCard === undefined ? (cards[0] ?? null) : keyLinksCard;
   const standardCards = isSecondarySpace ? cards : cards.slice(1);
@@ -51,14 +53,24 @@ function BookmarksCards({
 
   return (
     <div>
-      {resolvedKeyCard && (
-        <KeyLinksBar
-          key={`key-${resolvedKeyCard.id}`}
-          card={resolvedKeyCard}
-          unusedBookmarkIds={unusedBookmarkIds}
-          openTabsByUrl={openTabsByUrl}
-          onSwitchToTab={onSwitchToTab}
-        />
+      {(resolvedKeyCard || searchSlot) && (
+        <div className="mb-[8px] flex items-stretch gap-[8px]">
+          {resolvedKeyCard && (
+            <KeyLinksBar
+              key={`key-${resolvedKeyCard.id}`}
+              card={resolvedKeyCard}
+              unusedBookmarkIds={unusedBookmarkIds}
+              openTabsByUrl={openTabsByUrl}
+              onSwitchToTab={onSwitchToTab}
+              className="min-w-0 flex-1"
+            />
+          )}
+          {searchSlot && (
+            <div className={resolvedKeyCard ? 'flex shrink-0' : 'ml-auto flex shrink-0'}>
+              {searchSlot}
+            </div>
+          )}
+        </div>
       )}
       <div className="m-[10px]" />
 

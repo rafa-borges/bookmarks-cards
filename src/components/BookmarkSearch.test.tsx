@@ -1,0 +1,388 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as browserInstance from '../helpers/browser-instance.ts';
+import type { BookmarkSpace } from '../types/BookmarkCards.ts';
+import { BookmarkSearch } from './BookmarkSearch.tsx';
+import BookmarksCards from './BookmarksCards.tsx';
+
+const fixtureSpaces: BookmarkSpace[] = [
+  {
+    id: 'main',
+    name: 'Main',
+    isMain: true,
+    cards: [
+      {
+        id: 'key-links',
+        name: 'Bookmarks Bar',
+        isNested: false,
+        items: [
+          {
+            id: 'k1',
+            name: 'Gmail',
+            url: 'https://mail.google.com',
+            icon: 'chrome-extension://id/_favicon/?pageUrl=https%3A%2F%2Fmail.google.com',
+          },
+        ],
+      },
+      {
+        id: 'work',
+        name: 'Daily Work',
+        isNested: false,
+        items: [
+          {
+            id: 'w1',
+            name: 'Roadmap',
+            url: 'https://roadmap.example.com',
+            icon: '',
+          },
+          {
+            id: 'w2',
+            name: 'Release Notes',
+            url: 'https://releases.example.com',
+            icon: 'chrome-extension://id/_favicon/?pageUrl=https%3A%2F%2Freleases.example.com',
+          },
+        ],
+      },
+      {
+        id: 'virtual-card',
+        name: 'Recently Closed',
+        isNested: false,
+        isVirtual: true,
+        items: [{ id: 'v1', name: 'Ghost Roadmap', url: 'https://ghost.example.com', icon: '' }],
+      },
+    ],
+  },
+  {
+    id: 'archive',
+    name: 'Archive',
+    isMain: false,
+    cards: [
+      {
+        id: 'archive-2025',
+        name: '2025 Projects',
+        isNested: false,
+        items: [
+          {
+            id: 'a1',
+            name: 'Old Roadmap',
+            url: 'https://old-roadmap.example.com',
+            icon: '',
+          },
+        ],
+      },
+    ],
+  },
+];
+
+describe('BookmarkSearch', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('starts collapsed with only the search icon button visible, opens on click, and focuses the input', () => {
+    render(<BookmarkSearch spaces={fixtureSpaces} />);
+
+    const trigger = screen.getByRole('button', { name: /search bookmarks/i });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('dialog', { name: 'Search bookmarks' })).toBeVisible();
+    const input = screen.getByRole('searchbox', { name: 'Search bookmarks' });
+    expect(input).toHaveFocus();
+    expect(screen.getByText(/type to search bookmarks across all spaces/i)).toBeVisible();
+  });
+
+  it('opens on `/` and `Cmd/Ctrl+K` (calling preventDefault) and ignores `Cmd/Ctrl+F`', () => {
+    render(<BookmarkSearch spaces={fixtureSpaces} />);
+
+    // Cmd/Ctrl+F must NOT open search or be prevented
+    const findResult = fireEvent.keyDown(window, { key: 'f', metaKey: true });
+    expect(findResult).toBe(true);
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    // `/` opens search and prevents default
+    const slashResult = fireEvent.keyDown(window, { key: '/' });
+    expect(slashResult).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Search bookmarks' })).toBeVisible();
+
+    // Close via Escape
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    // Cmd+K opens search and prevents default
+    const cmdKResult = fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    expect(cmdKResult).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Search bookmarks' })).toBeVisible();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    // Ctrl+K opens search and prevents default
+    const ctrlKResult = fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(ctrlKResult).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Search bookmarks' })).toBeVisible();
+  });
+
+  it('does not open on `/` when focused in an editable element or when another overlay is open', () => {
+    render(
+      <div>
+        <input aria-label="Other input" />
+        <div role="dialog" aria-label="Other dialog" />
+        <BookmarkSearch spaces={fixtureSpaces} />
+      </div>,
+    );
+
+    const otherInput = screen.getByLabelText('Other input');
+    otherInput.focus();
+    fireEvent.keyDown(otherInput, { key: '/' });
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    // Even Cmd+K should not open when another dialog is open
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+  });
+
+  it('does not open on `/` inside an editable element even with no other overlay', () => {
+    render(
+      <div>
+        <textarea aria-label="Notes" />
+        <div contentEditable="true" data-testid="editable" />
+        <BookmarkSearch spaces={fixtureSpaces} />
+      </div>,
+    );
+
+    const textarea = screen.getByLabelText('Notes');
+    fireEvent.keyDown(textarea, { key: '/' });
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    const editable = screen.getByTestId('editable');
+    fireEvent.keyDown(editable, { key: '/' });
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+  });
+
+  it('clears query and closes on Escape, outside click, and close button', () => {
+    render(
+      <div>
+        <button type="button">Outside</button>
+        <BookmarkSearch spaces={fixtureSpaces} />
+      </div>,
+    );
+
+    const trigger = screen.getByRole('button', { name: /search bookmarks/i });
+
+    // Close via close button
+    fireEvent.click(trigger);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'roadmap' } });
+    expect(screen.getAllByRole('link', { name: /Roadmap/ })).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    // Reopen -> query is cleared
+    fireEvent.click(trigger);
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+
+    // Close via outside click
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'gmail' } });
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Outside' }));
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    // Reopen -> query is cleared again
+    fireEvent.click(trigger);
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+  });
+
+  it('renders favicon, name, card group, and secondary-only Space badge (never showing Main)', () => {
+    render(<BookmarkSearch spaces={fixtureSpaces} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
+    const input = screen.getByRole('searchbox');
+
+    // Search for "roadmap" -> matches Main ("Roadmap" in Daily Work) and Archive ("Old Roadmap" in 2025 Projects), excludes virtual "Ghost Roadmap"
+    fireEvent.change(input, { target: { value: 'roadmap' } });
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(2);
+
+    const mainLink = links[0];
+    const archiveLink = links[1];
+
+    expect(mainLink).toHaveAttribute('href', 'https://roadmap.example.com');
+    expect(mainLink).toHaveTextContent('Roadmap');
+    expect(mainLink).toHaveTextContent('Daily Work');
+    expect(mainLink?.querySelector('[data-space-badge="true"]')).toBeNull();
+    expect(mainLink).not.toHaveTextContent('Main');
+    // Icon omitted cleanly when empty
+    expect(mainLink?.querySelector('img')).toBeNull();
+
+    expect(archiveLink).toHaveAttribute('href', 'https://old-roadmap.example.com');
+    expect(archiveLink).toHaveTextContent('Old Roadmap');
+    expect(archiveLink).toHaveTextContent('2025 Projects');
+    const spaceBadge = archiveLink?.querySelector('[data-space-badge="true"]');
+    expect(spaceBadge).toHaveTextContent('Archive');
+
+    // Search for "gmail" -> favicon img is rendered
+    fireEvent.change(input, { target: { value: 'gmail' } });
+    const gmailLink = screen.getByRole('link', { name: /Gmail/ });
+    const img = gmailLink.querySelector('img');
+    expect(img).toHaveAttribute(
+      'src',
+      'chrome-extension://id/_favicon/?pageUrl=https%3A%2F%2Fmail.google.com',
+    );
+    expect(gmailLink).toHaveTextContent('Bookmarks Bar');
+    expect(gmailLink.querySelector('[data-space-badge="true"]')).toBeNull();
+  });
+
+  it('shows empty state when no bookmarks match and truncated footer when results exceed limit', () => {
+    const manyItems = Array.from({ length: 18 }, (_, i) => ({
+      id: `b-${i + 1}`,
+      name: `Doc ${i + 1}`,
+      url: `https://docs.example.com/${i + 1}`,
+      icon: '',
+    }));
+    const largeSpaces: BookmarkSpace[] = [
+      {
+        id: 'main',
+        name: 'Main',
+        isMain: true,
+        cards: [{ id: 'c1', name: 'Docs', isNested: false, items: manyItems }],
+      },
+    ];
+
+    render(<BookmarkSearch spaces={largeSpaces} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
+    const input = screen.getByRole('searchbox');
+
+    fireEvent.change(input, { target: { value: 'zzznomatch' } });
+    expect(screen.getByText(/no bookmarks match/i)).toBeVisible();
+
+    fireEvent.change(input, { target: { value: 'doc' } });
+    expect(screen.getAllByRole('link')).toHaveLength(15);
+    expect(screen.getByText('Showing 15 of 18 results')).toBeVisible();
+  });
+
+  it('supports ArrowDown/ArrowUp navigation, resets active index on query change, and opens or switches on Enter / Cmd+Enter', () => {
+    const onSwitchToTab = vi.fn();
+    const tabsCreate = vi.fn().mockResolvedValue({});
+    const tabsUpdate = vi.fn().mockResolvedValue({});
+    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+      tabs: { create: tabsCreate, update: tabsUpdate },
+    } as unknown as typeof chrome);
+
+    const openTabsByUrl = new Map([
+      ['https://old-roadmap.example.com/', { tabId: 77, windowId: 2 }],
+    ]);
+
+    render(
+      <BookmarkSearch
+        spaces={fixtureSpaces}
+        openTabsByUrl={openTabsByUrl}
+        onSwitchToTab={onSwitchToTab}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /search bookmarks/i });
+    fireEvent.click(trigger);
+
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: 'roadmap' } });
+
+    const links = screen.getAllByRole('link');
+    expect(links[0]).toHaveAttribute('data-active', 'true');
+    expect(links[1]).not.toHaveAttribute('data-active');
+    expect(links[1]).toHaveAttribute('data-open-tab', 'true');
+    expect(links[1]?.querySelector('[data-open-tab-indicator="true"]')).toBeInTheDocument();
+
+    // ArrowDown moves active highlight to index 1
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(links[0]).not.toHaveAttribute('data-active');
+    expect(links[1]).toHaveAttribute('data-active', 'true');
+
+    // Query change resets active highlight back to index 0
+    fireEvent.change(input, { target: { value: 'road' } });
+    const updatedLinks = screen.getAllByRole('link');
+    expect(updatedLinks[0]).toHaveAttribute('data-active', 'true');
+    expect(updatedLinks[1]).not.toHaveAttribute('data-active');
+
+    // ArrowDown -> ArrowUp returns to index 0
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(updatedLinks[1]).toHaveAttribute('data-active', 'true');
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(updatedLinks[0]).toHaveAttribute('data-active', 'true');
+
+    // Move to index 1 (which is an open tab) and press Enter -> switches to open tab
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSwitchToTab).toHaveBeenCalledWith(
+      { tabId: 77, windowId: 2 },
+      'https://old-roadmap.example.com',
+    );
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    // Reopen, search, press Cmd+Enter -> opens in new tab
+    fireEvent.click(trigger);
+    const input2 = screen.getByRole('searchbox');
+    fireEvent.change(input2, { target: { value: 'roadmap' } });
+    fireEvent.keyDown(input2, { key: 'Enter', metaKey: true });
+    expect(tabsCreate).toHaveBeenCalledWith({ url: 'https://roadmap.example.com' });
+
+    // Reopen, search, press plain Enter on non-open tab -> updates current tab
+    fireEvent.click(trigger);
+    const input3 = screen.getByRole('searchbox');
+    fireEvent.change(input3, { target: { value: 'roadmap' } });
+    fireEvent.keyDown(input3, { key: 'Enter' });
+    expect(tabsUpdate).toHaveBeenCalledWith({ url: 'https://roadmap.example.com' });
+  });
+
+  it('switches to an open tab on plain click while preserving Cmd/Ctrl+click for native new tab', () => {
+    const onSwitchToTab = vi.fn();
+    const openTabsByUrl = new Map([['https://roadmap.example.com/', { tabId: 42, windowId: 1 }]]);
+
+    render(
+      <BookmarkSearch
+        spaces={fixtureSpaces}
+        openTabsByUrl={openTabsByUrl}
+        onSwitchToTab={onSwitchToTab}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'roadmap' } });
+
+    const roadmapLink = screen.getAllByRole('link')[0];
+    expect(roadmapLink).toBeDefined();
+
+    // Cmd+click does NOT switch tab (lets browser open a new tab natively)
+    const cmdClick = fireEvent.click(roadmapLink as HTMLElement, { button: 0, metaKey: true });
+    expect(cmdClick).toBe(true);
+    expect(onSwitchToTab).not.toHaveBeenCalled();
+
+    // Plain click switches to open tab and closes search
+    const plainClick = fireEvent.click(roadmapLink as HTMLElement, { button: 0 });
+    expect(plainClick).toBe(false);
+    expect(onSwitchToTab).toHaveBeenCalledWith(
+      { tabId: 42, windowId: 1 },
+      'https://roadmap.example.com',
+    );
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+  });
+
+  it('renders aligned right on the top row even when Key Links is absent', () => {
+    render(
+      <BookmarksCards
+        cards={[]}
+        keyLinksCard={null}
+        onCardClick={vi.fn()}
+        searchSlot={<BookmarkSearch spaces={fixtureSpaces} />}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /search bookmarks/i });
+    expect(trigger).toBeVisible();
+    expect(trigger.closest('.ml-auto')).not.toBeNull();
+  });
+});

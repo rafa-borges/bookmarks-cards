@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { BookmarkSearch } from '../../components/BookmarkSearch.tsx';
 import BookmarksCards from '../../components/BookmarksCards.tsx';
 import { InsightsModal } from '../../components/InsightsModal.tsx';
 import { SpacesSwitcher } from '../../components/SpacesSwitcher.tsx';
@@ -33,8 +34,9 @@ function App({ version }: AppProps) {
   const [isThemePickerOpen, setIsThemePickerOpen] = useState(false);
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
   const [isSplitViewOpen, setIsSplitViewOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const { activeSpace, slideDirection, selectSpace } = useSpaceNavigation(spaces, {
-    disabled: isThemePickerOpen || isInsightsOpen || isSplitViewOpen,
+    disabled: isThemePickerOpen || isInsightsOpen || isSplitViewOpen || isSearchOpen,
   });
   const footerRef = useRef<HTMLElement>(null);
   const helpPage =
@@ -73,6 +75,15 @@ function App({ version }: AppProps) {
           unusedBookmarkIds={unusedBookmarkIds}
           openTabsByUrl={openTabsByUrl}
           onSwitchToTab={switchToOpenTab}
+          searchSlot={
+            <BookmarkSearch
+              spaces={spaces}
+              openTabsByUrl={openTabsByUrl}
+              onSwitchToTab={switchToOpenTab}
+              isOpen={isSearchOpen}
+              onOpenChange={setIsSearchOpen}
+            />
+          }
         />
       </main>
       <footer
