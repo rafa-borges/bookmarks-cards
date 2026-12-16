@@ -1,6 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { sessionsToCards } from './sessions-to-cards.ts';
+
+function makeTabSessions(count: number): chrome.sessions.Session[] {
+  return Array.from({ length: count }, (_, i) => ({
+    lastModified: i,
+    tab: {
+      sessionId: `s-${i}`,
+      title: `Page ${i + 1} - Site`,
+      url: `https://example.com/${i + 1}`,
+    } as chrome.tabs.Tab,
+  }));
+}
 
 describe('sessionsToCards', () => {
   beforeEach(() => {
@@ -25,15 +36,8 @@ describe('sessionsToCards', () => {
     expect(card).toBeNull();
   });
 
-  it('filters chrome URLs, limits to 5 items, and trims titles', async () => {
-    const sessions: chrome.sessions.Session[] = Array.from({ length: 7 }, (_, i) => ({
-      lastModified: i,
-      tab: {
-        sessionId: `s-${i}`,
-        title: `Page ${i + 1} - Site`,
-        url: `https://example.com/${i + 1}`,
-      } as chrome.tabs.Tab,
-    }));
+  it('filters chrome URLs, limits to 5 items by default, and trims titles', async () => {
+    const sessions = makeTabSessions(7);
     sessions.unshift({
       lastModified: 99,
       tab: {
@@ -48,6 +52,8 @@ describe('sessionsToCards', () => {
     expect(card).not.toBeNull();
     expect(card?.id).toBe('recently-closed');
     expect(card?.name).toBe('Recently Closed');
+    expect(card?.isVirtual).toBe(true);
+    expect(card?.isNested).toBe(false);
     expect(card?.items).toHaveLength(5);
     expect(card?.items[0]).toMatchObject({
       id: 's-0',
@@ -55,5 +61,33 @@ describe('sessionsToCards', () => {
       url: 'https://example.com/1',
     });
     expect(card?.items[4]?.url).toBe('https://example.com/5');
+  });
+
+  it('respects a custom limit between 1 and 25', async () => {
+    const sessions = makeTabSessions(15);
+
+    const smallCard = await sessionsToCards(async () => sessions, 2);
+    expect(smallCard?.items).toHaveLength(2);
+    expect(smallCard?.items[1]?.url).toBe('https://example.com/2');
+
+    const largerCard = await sessionsToCards(async () => sessions, 12);
+    expect(largerCard?.items).toHaveLength(12);
+    expect(largerCard?.items[11]?.url).toBe('https://example.com/12');
+  });
+
+  it('clamps limits above 25 to MAX_DYNAMIC_CARD_ITEMS', async () => {
+    const sessions = makeTabSessions(30);
+
+    const card = await sessionsToCards(async () => sessions, 50);
+    expect(card?.items).toHaveLength(25);
+    expect(card?.items[24]?.url).toBe('https://example.com/25');
+  });
+
+  it('returns null without fetching sessions when limit is zero or negative', async () => {
+    const getRecentlyClosed = vi.fn(async () => makeTabSessions(5));
+
+    expect(await sessionsToCards(getRecentlyClosed, 0)).toBeNull();
+    expect(await sessionsToCards(getRecentlyClosed, -3)).toBeNull();
+    expect(getRecentlyClosed).not.toHaveBeenCalled();
   });
 });

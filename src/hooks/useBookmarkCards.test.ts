@@ -150,4 +150,83 @@ describe('useBookmarkCards', () => {
     expect(onChildrenReordered.size()).toBe(0);
     expect(sessionsOnChanged.size()).toBe(0);
   });
+
+  it('skips sessions.onChanged when recentlyClosed is disabled and reloads on option changes', async () => {
+    const onCreated = createMockEvent();
+    const sessionsOnChanged = createMockEvent();
+
+    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+      bookmarks: {
+        onCreated,
+      },
+      sessions: {
+        onChanged: sessionsOnChanged,
+      },
+    } as unknown as typeof chrome);
+
+    const loadSpy = vi
+      .spyOn(loadCardsModule, 'loadBookmarkSpaces')
+      .mockResolvedValue(initialSpaces);
+
+    const { rerender, unmount } = renderHook(
+      ({ enabled, limit }: { enabled: boolean; limit: number }) =>
+        useBookmarkCards({ recentlyClosed: { enabled, limit } }),
+      { initialProps: { enabled: false, limit: 5 } },
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+    expect(loadSpy).toHaveBeenLastCalledWith({
+      recentlyClosed: { enabled: false, limit: 5 },
+    });
+    expect(onCreated.size()).toBe(1);
+    expect(sessionsOnChanged.size()).toBe(0);
+
+    // Re-rendering with same primitive values should not trigger another load
+    rerender({ enabled: false, limit: 5 });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+
+    // Enabling Recently Closed immediately reloads and registers sessions.onChanged
+    rerender({ enabled: true, limit: 5 });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(loadSpy).toHaveBeenCalledTimes(2);
+    expect(loadSpy).toHaveBeenLastCalledWith({
+      recentlyClosed: { enabled: true, limit: 5 },
+    });
+    expect(sessionsOnChanged.size()).toBe(1);
+
+    // Updating limit immediately reloads with new limit
+    rerender({ enabled: true, limit: 10 });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(loadSpy).toHaveBeenCalledTimes(3);
+    expect(loadSpy).toHaveBeenLastCalledWith({
+      recentlyClosed: { enabled: true, limit: 10 },
+    });
+    expect(sessionsOnChanged.size()).toBe(1);
+
+    // Disabling again removes sessions.onChanged and reloads
+    rerender({ enabled: false, limit: 10 });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(loadSpy).toHaveBeenCalledTimes(4);
+    expect(loadSpy).toHaveBeenLastCalledWith({
+      recentlyClosed: { enabled: false, limit: 10 },
+    });
+    expect(sessionsOnChanged.size()).toBe(0);
+
+    unmount();
+    expect(onCreated.size()).toBe(0);
+    expect(sessionsOnChanged.size()).toBe(0);
+  });
 });
