@@ -8,6 +8,7 @@ interface KeyLinksBarProps {
   unusedBookmarkIds?: ReadonlySet<string>;
   openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
   onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
+  className?: string;
 }
 
 export function KeyLinksBar({
@@ -15,11 +16,12 @@ export function KeyLinksBar({
   unusedBookmarkIds,
   openTabsByUrl,
   onSwitchToTab,
+  className,
 }: KeyLinksBarProps) {
   return (
     <section
       aria-label={card.name}
-      className="mb-[8px] flex flex-col rounded-[6px] border border-card-border bg-highlight"
+      className={`${className ?? 'mb-[8px]'} flex flex-col rounded-[6px] border border-card-border bg-highlight`}
     >
       <div className="m-[3px] flex flex-row">
         {card.items.map((item) => {

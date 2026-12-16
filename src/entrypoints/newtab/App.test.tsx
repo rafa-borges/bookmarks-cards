@@ -138,4 +138,85 @@ describe('App What’s New integration', () => {
     expect(screen.getByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Old Spec' })).not.toBeInTheDocument();
   });
+
+  it('opens Quick Bookmark Search across spaces and disables space navigation while search is open', async () => {
+    if (LATEST_WHATS_NEW) {
+      window.localStorage.setItem(WHATS_NEW_STORAGE_KEY, LATEST_WHATS_NEW.version);
+    }
+
+    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+      runtime: {
+        getURL: (path: string) => `chrome-extension://test-id${path}`,
+      },
+      bookmarks: {
+        getTree: vi.fn().mockResolvedValue([
+          {
+            id: '0',
+            title: '',
+            children: [
+              {
+                id: '1',
+                parentId: '0',
+                title: 'Bookmarks Bar',
+                children: [
+                  { id: 'k1', title: 'Gmail', url: 'https://mail.google.com' },
+                  {
+                    id: 'f1',
+                    parentId: '1',
+                    title: 'Daily Work',
+                    children: [{ id: 'w1', title: 'Roadmap', url: 'https://roadmap.example.com' }],
+                  },
+                  {
+                    id: 's1',
+                    parentId: '1',
+                    title: '[Archive]',
+                    children: [
+                      {
+                        id: 'af1',
+                        parentId: 's1',
+                        title: '2025 Projects',
+                        children: [
+                          { id: 'a1', title: 'Old Spec', url: 'https://spec.example.com' },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ]),
+      },
+    } as unknown as typeof chrome);
+
+    render(<App version="26.12.0" />);
+
+    expect(await screen.findByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    // Open search via `/`
+    fireEvent.keyDown(window, { key: '/' });
+    expect(screen.getByRole('dialog', { name: 'Search bookmarks' })).toBeVisible();
+
+    // Space navigation shortcuts must be disabled while search is open
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(screen.getByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Old Spec' })).not.toBeInTheDocument();
+
+    // Searching finds bookmarks from secondary spaces with Space badge
+    const searchInput = screen.getByRole('searchbox', { name: 'Search bookmarks' });
+    fireEvent.change(searchInput, { target: { value: 'spec' } });
+
+    const specResult = screen.getByRole('link', { name: /Old Spec/ });
+    expect(specResult).toHaveAttribute('href', 'https://spec.example.com');
+    expect(specResult).toHaveTextContent('2025 Projects');
+    expect(specResult.querySelector('[data-space-badge="true"]')).toHaveTextContent('Archive');
+
+    // Escape closes search and re-enables space navigation
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(screen.getByRole('link', { name: 'Old Spec' })).toBeInTheDocument();
+  });
 });
