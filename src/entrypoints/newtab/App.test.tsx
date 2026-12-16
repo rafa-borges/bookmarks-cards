@@ -219,4 +219,98 @@ describe('App What’s New integration', () => {
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(screen.getByRole('link', { name: 'Old Spec' })).toBeInTheDocument();
   });
+
+  it('supports per-space custom themes with inheritance from Main and one-click reset', async () => {
+    if (LATEST_WHATS_NEW) {
+      window.localStorage.setItem(WHATS_NEW_STORAGE_KEY, LATEST_WHATS_NEW.version);
+    }
+
+    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+      runtime: {
+        getURL: (path: string) => `chrome-extension://test-id${path}`,
+      },
+      bookmarks: {
+        getTree: vi.fn().mockResolvedValue([
+          {
+            id: '0',
+            title: '',
+            children: [
+              {
+                id: '1',
+                parentId: '0',
+                title: 'Bookmarks Bar',
+                children: [
+                  {
+                    id: 'f1',
+                    parentId: '1',
+                    title: 'Daily Work',
+                    children: [{ id: 'w1', title: 'Roadmap', url: 'https://roadmap.example.com' }],
+                  },
+                  {
+                    id: 's1',
+                    parentId: '1',
+                    title: '[Archive]',
+                    children: [
+                      {
+                        id: 'af1',
+                        parentId: 's1',
+                        title: '2025 Projects',
+                        children: [
+                          { id: 'a1', title: 'Old Spec', url: 'https://spec.example.com' },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ]),
+      },
+    } as unknown as typeof chrome);
+
+    render(<App version="26.12.0" />);
+
+    expect(await screen.findByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
+    expect(document.documentElement.dataset.theme).toBe('glovo');
+
+    // Switch to Archive and verify it inherits Main's glovo theme
+    fireEvent.click(screen.getByRole('tab', { name: 'Archive' }));
+    expect(document.documentElement.dataset.theme).toBe('glovo');
+
+    // Open Settings on Archive and assign Nord override
+    fireEvent.click(screen.getByRole('button', { name: /settings \(theme: glovo,/i }));
+    expect(screen.getByText('Colors · Archive')).toBeVisible();
+    expect(screen.getByText('Using default')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Nord' }));
+    expect(document.documentElement.dataset.theme).toBe('nord');
+    expect(screen.getByRole('button', { name: /settings \(theme: nord,/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use default theme for Archive' })).toBeVisible();
+
+    // Switch back to Main: theme reverts to glovo
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Main' }));
+    expect(document.documentElement.dataset.theme).toBe('glovo');
+    expect(screen.getByRole('button', { name: /settings \(theme: glovo,/i })).toBeInTheDocument();
+
+    // Update Main default theme to Orchid
+    fireEvent.click(screen.getByRole('button', { name: /settings \(theme: glovo,/i }));
+    expect(screen.getByText('Colors')).toBeVisible();
+    expect(screen.getByText('Default')).toBeVisible();
+    fireEvent.click(screen.getByRole('radio', { name: 'Orchid' }));
+    expect(document.documentElement.dataset.theme).toBe('orchid');
+
+    // Switch back to Archive: keeps Nord override until reset
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Archive' }));
+    expect(document.documentElement.dataset.theme).toBe('nord');
+
+    // Reset Archive back to default: immediately inherits Main's Orchid
+    fireEvent.click(screen.getByRole('button', { name: /settings \(theme: nord,/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use default theme for Archive' }));
+    expect(document.documentElement.dataset.theme).toBe('orchid');
+    expect(screen.getByText('Using default')).toBeVisible();
+    expect(screen.getByRole('button', { name: /settings \(theme: orchid,/i })).toBeInTheDocument();
+  });
 });

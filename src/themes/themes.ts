@@ -19,6 +19,10 @@ export interface ThemeDefinition {
 
 export const DEFAULT_THEME_ID: ThemeId = 'glovo';
 export const THEME_STORAGE_KEY = 'bookmarks-cards-theme';
+export const SPACE_THEMES_STORAGE_KEY = 'bookmarks-cards-space-themes';
+export type SpaceThemeMap = Readonly<Record<string, ThemeId>>;
+
+const FORBIDDEN_SPACE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export const THEMES: readonly ThemeDefinition[] = [
   { id: 'glovo', name: 'Glovo', swatches: ['#363636', '#00a082', '#ffc244'] },
@@ -33,6 +37,26 @@ export const THEMES: readonly ThemeDefinition[] = [
 
 export function isThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && (THEME_IDS as readonly string[]).includes(value);
+}
+
+export function getSpaceThemeKey(spaceName: string): string {
+  return spaceName.trim().toLowerCase();
+}
+
+export function sanitizeSpaceThemes(raw: unknown): Record<string, ThemeId> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+
+  const sanitized: Record<string, ThemeId> = {};
+  for (const [rawKey, value] of Object.entries(raw)) {
+    const normalizedKey = getSpaceThemeKey(rawKey);
+    if (!normalizedKey || FORBIDDEN_SPACE_KEYS.has(normalizedKey) || !isThemeId(value)) {
+      continue;
+    }
+    sanitized[normalizedKey] = value;
+  }
+  return sanitized;
 }
 
 export function applyThemeToDocument(themeId: ThemeId): void {

@@ -146,4 +146,86 @@ describe('SettingsPanel', () => {
     expect(screen.getByText('Dynamic cards controls')).toBeVisible();
     expect(screen.queryByRole('radio', { name: 'Glovo' })).not.toBeInTheDocument();
   });
+
+  it('shows space-aware Colors header states for Main, inherited secondary space, and overridden secondary space', () => {
+    const onResetSpaceTheme = vi.fn();
+    const { rerender } = render(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+        activeSpaceName="Main"
+        isSecondarySpace={false}
+        hasSecondarySpaces={false}
+        isOpen={true}
+      />,
+    );
+
+    expect(screen.getByText('Colors')).toBeVisible();
+    expect(screen.queryByText('Default')).not.toBeInTheDocument();
+    expect(screen.queryByText('Using default')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /use default/i })).not.toBeInTheDocument();
+
+    // Main with secondary spaces shows subtle Default hint
+    rerender(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+        activeSpaceName="Main"
+        isSecondarySpace={false}
+        hasSecondarySpaces={true}
+        isOpen={true}
+      />,
+    );
+
+    expect(screen.getByText('Colors')).toBeVisible();
+    expect(screen.getByText('Default')).toBeVisible();
+
+    // Secondary space inheriting default theme
+    rerender(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+        activeSpaceName="Work"
+        isSecondarySpace={true}
+        isSpaceThemeOverride={false}
+        onResetSpaceTheme={onResetSpaceTheme}
+        hasSecondarySpaces={true}
+        isOpen={true}
+      />,
+    );
+
+    expect(screen.getByText('Colors · Work')).toBeVisible();
+    expect(screen.getByText('Using default')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /use default/i })).not.toBeInTheDocument();
+
+    // Secondary space with custom theme override
+    rerender(
+      <SettingsPanel
+        currentTheme="nord"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+        activeSpaceName="Work"
+        isSecondarySpace={true}
+        isSpaceThemeOverride={true}
+        onResetSpaceTheme={onResetSpaceTheme}
+        hasSecondarySpaces={true}
+        isOpen={true}
+      />,
+    );
+
+    expect(screen.getByText('Colors · Work')).toBeVisible();
+    expect(screen.queryByText('Using default')).not.toBeInTheDocument();
+    const resetButton = screen.getByRole('button', { name: 'Use default theme for Work' });
+    expect(resetButton).toHaveTextContent('Use default');
+
+    fireEvent.click(resetButton);
+    expect(onResetSpaceTheme).toHaveBeenCalledOnce();
+  });
 });
