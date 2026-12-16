@@ -53,8 +53,10 @@ describe('App What’s New integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try themes' }));
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('menu', { name: 'Appearance options' })).toBeVisible();
+    expect(
+      screen.queryByRole('dialog', { name: /what's new in version/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Extension settings' })).toBeVisible();
   });
 
   it('switches between Main and [Archive] spaces via bottom-right switcher and keyboard while pinning Key Links', async () => {
@@ -125,6 +127,14 @@ describe('App What’s New integration', () => {
 
     // Pressing ArrowLeft switches back to Main
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Old Spec' })).not.toBeInTheDocument();
+
+    // Opening Settings disables space keyboard navigation
+    fireEvent.click(screen.getByRole('button', { name: /settings \(theme:/i }));
+    expect(screen.getByRole('dialog', { name: 'Extension settings' })).toBeVisible();
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(screen.getByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Old Spec' })).not.toBeInTheDocument();
   });

@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 import BookmarksCards from '../../components/BookmarksCards.tsx';
 import { InsightsModal } from '../../components/InsightsModal.tsx';
+import { SettingsPanel } from '../../components/SettingsPanel.tsx';
 import { SpacesSwitcher } from '../../components/SpacesSwitcher.tsx';
 import { SplitViewPopover } from '../../components/SplitViewPopover.tsx';
-import { ThemePicker } from '../../components/ThemePicker.tsx';
 import { WhatsNewBar } from '../../components/WhatsNewBar.tsx';
 import { WhatsNewPopover } from '../../components/WhatsNewPopover.tsx';
 import { RECENT_WHATS_NEW, type WhatsNewAction } from '../../data/whats-new.ts';
@@ -30,11 +30,11 @@ function App({ version }: AppProps) {
   const insightsState = useBookmarkInsights(cards, allCards);
   const splitViewState = useSplitView();
   const { release, isBannerVisible, dismiss } = useWhatsNew();
-  const [isThemePickerOpen, setIsThemePickerOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
   const [isSplitViewOpen, setIsSplitViewOpen] = useState(false);
   const { activeSpace, slideDirection, selectSpace } = useSpaceNavigation(spaces, {
-    disabled: isThemePickerOpen || isInsightsOpen || isSplitViewOpen,
+    disabled: isSettingsOpen || isInsightsOpen || isSplitViewOpen,
   });
   const footerRef = useRef<HTMLElement>(null);
   const helpPage =
@@ -42,7 +42,7 @@ function App({ version }: AppProps) {
 
   const handleWhatsNewAction = useCallback((action: WhatsNewAction) => {
     if (action.type === 'open-theme-picker') {
-      setIsThemePickerOpen(true);
+      setIsSettingsOpen(true);
       footerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
     } else if (action.type === 'open-insights') {
       setIsInsightsOpen(true);
@@ -80,13 +80,13 @@ function App({ version }: AppProps) {
         className="mt-auto flex flex-wrap items-center justify-between gap-[8px] pt-[6px] text-[10px] leading-[15px] text-text-muted"
       >
         <div className="flex items-center gap-[8px]">
-          <ThemePicker
+          <SettingsPanel
             currentTheme={theme}
             onSelectTheme={setTheme}
             currentFont={font}
             onSelectFont={setFont}
-            isOpen={isThemePickerOpen}
-            onOpenChange={setIsThemePickerOpen}
+            isOpen={isSettingsOpen}
+            onOpenChange={setIsSettingsOpen}
           />
           <InsightsModal
             cards={cards}

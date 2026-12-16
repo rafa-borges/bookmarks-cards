@@ -1,0 +1,149 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { FONTS } from '../themes/fonts.ts';
+import { THEMES } from '../themes/themes.ts';
+import { SettingsPanel } from './SettingsPanel.tsx';
+
+describe('SettingsPanel', () => {
+  it('renders a Settings trigger reflecting active theme and font, opens dialog with all colors and fonts, and invokes callbacks', () => {
+    const onSelectTheme = vi.fn();
+    const onSelectFont = vi.fn();
+    render(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={onSelectTheme}
+        currentFont="montserrat"
+        onSelectFont={onSelectFont}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', {
+      name: /settings \(theme: glovo, font: montserrat\)/i,
+    });
+    expect(trigger).toHaveTextContent('Settings');
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('dialog', { name: 'Extension settings' })).toBeVisible();
+    // Single section should not render a redundant tablist
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+
+    expect(screen.getAllByRole('radio')).toHaveLength(THEMES.length + FONTS.length);
+
+    expect(screen.getByRole('radio', { name: 'Glovo' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Montserrat' })).toBeChecked();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Blue Light' }));
+    expect(onSelectTheme).toHaveBeenCalledWith('blue-light');
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Inter' }));
+    expect(onSelectFont).toHaveBeenCalledWith('inter');
+  });
+
+  it('closes dialog on close button click, Escape, and outside click', () => {
+    render(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /settings \(theme:/i });
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Extension settings' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
+    expect(screen.queryByRole('dialog', { name: 'Extension settings' })).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Extension settings' })).toBeVisible();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Extension settings' })).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Extension settings' })).toBeVisible();
+
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('dialog', { name: 'Extension settings' })).not.toBeInTheDocument();
+  });
+
+  it('supports controlled isOpen and onOpenChange props', () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+        isOpen={false}
+        onOpenChange={onOpenChange}
+      />,
+    );
+
+    expect(screen.queryByRole('dialog', { name: 'Extension settings' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /settings \(theme:/i }));
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+
+    rerender(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+        isOpen={true}
+        onOpenChange={onOpenChange}
+      />,
+    );
+
+    expect(screen.getByRole('dialog', { name: 'Extension settings' })).toBeVisible();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('renders a segmented tab strip and switches sections when additional sections are provided', () => {
+    const onActiveSectionChange = vi.fn();
+    render(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+        isOpen={true}
+        onActiveSectionChange={onActiveSectionChange}
+        sections={[
+          {
+            id: 'cards',
+            label: 'Cards',
+            content: <div>Dynamic cards controls</div>,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole('tablist', { name: 'Settings sections' })).toBeVisible();
+    const appearanceTab = screen.getByRole('tab', { name: 'Appearance' });
+    const cardsTab = screen.getByRole('tab', { name: 'Cards' });
+
+    expect(appearanceTab).toHaveAttribute('aria-selected', 'true');
+    expect(cardsTab).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('radio', { name: 'Glovo' })).toBeVisible();
+    expect(screen.queryByText('Dynamic cards controls')).not.toBeInTheDocument();
+
+    fireEvent.click(cardsTab);
+
+    expect(onActiveSectionChange).toHaveBeenCalledWith('cards');
+    expect(cardsTab).toHaveAttribute('aria-selected', 'true');
+    expect(appearanceTab).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByText('Dynamic cards controls')).toBeVisible();
+    expect(screen.queryByRole('radio', { name: 'Glovo' })).not.toBeInTheDocument();
+  });
+});

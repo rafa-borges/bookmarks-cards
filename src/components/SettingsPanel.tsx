@@ -1,0 +1,195 @@
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { FONTS, type FontId } from '../themes/fonts.ts';
+import { THEMES, type ThemeId } from '../themes/themes.ts';
+import { AppearanceSection, ThemeSwatches } from './settings/AppearanceSection.tsx';
+
+export interface SettingsSectionTab {
+  readonly id: string;
+  readonly label: string;
+  readonly content: ReactNode;
+}
+
+export interface SettingsPanelProps {
+  currentTheme: ThemeId;
+  onSelectTheme: (themeId: ThemeId) => void;
+  currentFont: FontId;
+  onSelectFont: (fontId: FontId) => void;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  sections?: readonly SettingsSectionTab[];
+  activeSectionId?: string;
+  onActiveSectionChange?: (sectionId: string) => void;
+}
+
+export const APPEARANCE_SECTION_ID = 'appearance';
+
+export function SettingsPanel({
+  currentTheme,
+  onSelectTheme,
+  currentFont,
+  onSelectFont,
+  isOpen: controlledIsOpen,
+  onOpenChange,
+  sections,
+  activeSectionId: controlledSectionId,
+  onActiveSectionChange,
+}: SettingsPanelProps) {
+  const [uncontrolledIsOpen, setUncontrolledIsOpen] = useState(false);
+  const isOpen = controlledIsOpen ?? uncontrolledIsOpen;
+  const setIsOpen = useCallback(
+    (nextOpen: boolean) => {
+      if (controlledIsOpen === undefined) {
+        setUncontrolledIsOpen(nextOpen);
+      }
+      onOpenChange?.(nextOpen);
+    },
+    [controlledIsOpen, onOpenChange],
+  );
+
+  const [uncontrolledSectionId, setUncontrolledSectionId] = useState<string>(APPEARANCE_SECTION_ID);
+  const requestedSectionId = controlledSectionId ?? uncontrolledSectionId;
+  const setActiveSectionId = useCallback(
+    (nextSectionId: string) => {
+      if (controlledSectionId === undefined) {
+        setUncontrolledSectionId(nextSectionId);
+      }
+      onActiveSectionChange?.(nextSectionId);
+    },
+    [controlledSectionId, onActiveSectionChange],
+  );
+
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const activeTheme = THEMES.find((t) => t.id === currentTheme) ?? THEMES[0];
+  const activeFont = FONTS.find((f) => f.id === currentFont) ?? FONTS[0];
+
+  const appearanceSection: SettingsSectionTab = {
+    id: APPEARANCE_SECTION_ID,
+    label: 'Appearance',
+    content: (
+      <AppearanceSection
+        currentTheme={currentTheme}
+        onSelectTheme={onSelectTheme}
+        currentFont={currentFont}
+        onSelectFont={onSelectFont}
+      />
+    ),
+  };
+
+  const resolvedSections: readonly SettingsSectionTab[] =
+    sections && sections.length > 0
+      ? [appearanceSection, ...sections.filter((section) => section.id !== APPEARANCE_SECTION_ID)]
+      : [appearanceSection];
+
+  const hasMultipleSections = resolvedSections.length > 1;
+  const activeSection =
+    resolvedSections.find((section) => section.id === requestedSectionId) ?? appearanceSection;
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [isOpen, setIsOpen]);
+
+  return (
+    <div ref={containerRef} className="relative inline-flex items-center">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-label={`Settings (theme: ${activeTheme?.name ?? currentTheme}, font: ${activeFont?.name ?? currentFont})`}
+        className="inline-flex cursor-pointer items-center gap-[5px] rounded-[4px] border border-card-border bg-card-bg px-[6px] py-[2px] text-[10px] leading-[14px] font-medium text-card-text hover:border-accent hover:bg-item-hover-bg hover:text-item-hover-text"
+      >
+        {activeTheme && (
+          <ThemeSwatches swatches={activeTheme.swatches} sizeClass="h-[7px] w-[7px]" />
+        )}
+        <span>Settings</span>
+      </button>
+
+      {isOpen && (
+        <div
+          role="dialog"
+          aria-label="Extension settings"
+          className="absolute bottom-full left-0 z-50 mb-[6px] w-[300px] rounded-[6px] border-2 border-accent bg-card-bg p-[10px] text-card-text shadow-lg"
+        >
+          <div className="mb-[8px] flex items-center justify-between gap-[6px]">
+            <span className="text-[9px] font-semibold tracking-wider text-text-muted uppercase">
+              Settings
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              aria-label="Close settings"
+              className="inline-flex h-[18px] w-[18px] cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-[13px] leading-none text-text-muted transition-colors hover:bg-item-hover-bg hover:text-item-hover-text"
+            >
+              ×
+            </button>
+          </div>
+
+          {hasMultipleSections && (
+            <div
+              role="tablist"
+              aria-label="Settings sections"
+              className="mb-[8px] flex items-center gap-[2px] rounded-[5px] border border-card-border bg-page-bg p-[2px]"
+            >
+              {resolvedSections.map((section) => {
+                const isSelected = section.id === activeSection.id;
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    role="tab"
+                    id={`settings-tab-${section.id}`}
+                    aria-selected={isSelected}
+                    aria-controls={`settings-panel-${section.id}`}
+                    onClick={() => setActiveSectionId(section.id)}
+                    className={`flex-1 cursor-pointer rounded-[4px] border-0 px-[8px] py-[3px] font-heading text-[10px] leading-[14px] font-semibold transition-colors ${
+                      isSelected
+                        ? 'bg-header-bg text-header-text'
+                        : 'bg-transparent text-text-muted hover:bg-item-hover-bg hover:text-item-hover-text'
+                    }`}
+                  >
+                    {section.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {hasMultipleSections ? (
+            <div
+              role="tabpanel"
+              id={`settings-panel-${activeSection.id}`}
+              aria-labelledby={`settings-tab-${activeSection.id}`}
+            >
+              {activeSection.content}
+            </div>
+          ) : (
+            activeSection.content
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
