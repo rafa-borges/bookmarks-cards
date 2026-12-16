@@ -14,6 +14,11 @@ export interface SettingsPanelProps {
   onSelectTheme: (themeId: ThemeId) => void;
   currentFont: FontId;
   onSelectFont: (fontId: FontId) => void;
+  activeSpaceName?: string;
+  isSecondarySpace?: boolean;
+  isSpaceThemeOverride?: boolean;
+  onResetSpaceTheme?: () => void;
+  hasSecondarySpaces?: boolean;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   sections?: readonly SettingsSectionTab[];
@@ -28,6 +33,11 @@ export function SettingsPanel({
   onSelectTheme,
   currentFont,
   onSelectFont,
+  activeSpaceName,
+  isSecondarySpace,
+  isSpaceThemeOverride,
+  onResetSpaceTheme,
+  hasSecondarySpaces,
   isOpen: controlledIsOpen,
   onOpenChange,
   sections,
@@ -72,6 +82,11 @@ export function SettingsPanel({
         onSelectTheme={onSelectTheme}
         currentFont={currentFont}
         onSelectFont={onSelectFont}
+        activeSpaceName={activeSpaceName}
+        isSecondarySpace={isSecondarySpace}
+        isSpaceThemeOverride={isSpaceThemeOverride}
+        onResetSpaceTheme={onResetSpaceTheme}
+        hasSecondarySpaces={hasSecondarySpaces}
       />
     ),
   };

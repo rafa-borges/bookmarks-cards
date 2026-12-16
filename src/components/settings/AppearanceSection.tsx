@@ -32,6 +32,11 @@ export interface AppearanceSectionProps {
   onSelectTheme: (themeId: ThemeId) => void;
   currentFont: FontId;
   onSelectFont: (fontId: FontId) => void;
+  activeSpaceName?: string;
+  isSecondarySpace?: boolean;
+  isSpaceThemeOverride?: boolean;
+  onResetSpaceTheme?: () => void;
+  hasSecondarySpaces?: boolean;
 }
 
 export function AppearanceSection({
@@ -39,17 +44,53 @@ export function AppearanceSection({
   onSelectTheme,
   currentFont,
   onSelectFont,
+  activeSpaceName,
+  isSecondarySpace = false,
+  isSpaceThemeOverride = false,
+  onResetSpaceTheme,
+  hasSecondarySpaces = false,
 }: AppearanceSectionProps) {
   const idPrefix = useId();
+  const colorsLabelId = `${idPrefix}-colors-label`;
   const themeGroupName = `${idPrefix}-theme`;
   const fontGroupName = `${idPrefix}-font`;
 
+  const trimmedSpaceName = activeSpaceName?.trim() ?? '';
+  const showSecondaryContext = Boolean(isSecondarySpace && trimmedSpaceName);
+
   return (
     <div>
-      <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className="mb-[4px] w-full px-[4px] py-0 text-[9px] font-semibold tracking-wider text-text-muted uppercase">
-          Colors
-        </legend>
+      <fieldset aria-labelledby={colorsLabelId} className="m-0 min-w-0 border-0 p-0">
+        <div className="mb-[4px] flex items-center justify-between gap-[6px] px-[4px]">
+          <span
+            id={colorsLabelId}
+            className="min-w-0 truncate text-[9px] font-semibold tracking-wider text-text-muted uppercase"
+          >
+            {showSecondaryContext ? `Colors · ${trimmedSpaceName}` : 'Colors'}
+          </span>
+          {showSecondaryContext ? (
+            isSpaceThemeOverride && onResetSpaceTheme ? (
+              <button
+                type="button"
+                onClick={onResetSpaceTheme}
+                aria-label={`Use default theme for ${trimmedSpaceName}`}
+                className="shrink-0 cursor-pointer rounded-[3px] border-0 bg-transparent px-[4px] py-[1px] text-[9px] leading-[12px] font-medium text-accent transition-colors hover:bg-item-hover-bg hover:text-item-hover-text focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
+              >
+                Use default
+              </button>
+            ) : (
+              <span className="shrink-0 text-[9px] leading-[12px] font-normal text-text-muted">
+                Using default
+              </span>
+            )
+          ) : (
+            hasSecondarySpaces && (
+              <span className="shrink-0 text-[9px] leading-[12px] font-normal text-text-muted">
+                Default
+              </span>
+            )
+          )}
+        </div>
         <div className="grid grid-cols-2 gap-[4px]">
           {THEMES.map((themeOption) => {
             const isSelected = themeOption.id === currentTheme;

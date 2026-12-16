@@ -25,17 +25,17 @@ interface AppProps {
 function App({ version }: AppProps) {
   const { spaces, cards, allCards } = useBookmarkCards();
   const openTabsByUrl = useOpenTabs();
-  const { theme, setTheme } = useTheme();
-  const { font, setFont } = useFont();
-  const insightsState = useBookmarkInsights(cards, allCards);
-  const splitViewState = useSplitView();
-  const { release, isBannerVisible, dismiss } = useWhatsNew();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
   const [isSplitViewOpen, setIsSplitViewOpen] = useState(false);
   const { activeSpace, slideDirection, selectSpace } = useSpaceNavigation(spaces, {
     disabled: isSettingsOpen || isInsightsOpen || isSplitViewOpen,
   });
+  const { theme, isSpaceOverride, setTheme, resetSpaceTheme } = useTheme(activeSpace);
+  const { font, setFont } = useFont();
+  const insightsState = useBookmarkInsights(cards, allCards);
+  const splitViewState = useSplitView();
+  const { release, isBannerVisible, dismiss } = useWhatsNew();
   const footerRef = useRef<HTMLElement>(null);
   const helpPage =
     'https://github.com/rafa-borges/bookmarks-cards/blob/master/docs/getting-started.md';
@@ -85,6 +85,11 @@ function App({ version }: AppProps) {
             onSelectTheme={setTheme}
             currentFont={font}
             onSelectFont={setFont}
+            activeSpaceName={activeSpace.name}
+            isSecondarySpace={!activeSpace.isMain}
+            isSpaceThemeOverride={isSpaceOverride}
+            onResetSpaceTheme={resetSpaceTheme}
+            hasSecondarySpaces={spaces.length > 1}
             isOpen={isSettingsOpen}
             onOpenChange={setIsSettingsOpen}
           />
