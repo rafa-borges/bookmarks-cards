@@ -337,6 +337,8 @@ export function BookmarkSearch({
             </span>
             <input
               ref={inputRef}
+              id="bookmark-search-input"
+              name="bookmark-search"
               type="search"
               value={query}
               onChange={(event) => handleQueryChange(event.target.value)}
@@ -345,7 +347,7 @@ export function BookmarkSearch({
               aria-label="Search bookmarks"
               autoComplete="off"
               spellCheck={false}
-              className="min-w-0 flex-1 border-0 bg-transparent font-body text-[12.5px] leading-[18px] text-card-text placeholder:text-text-muted focus:outline-none"
+              className="min-w-0 flex-1 border-0 bg-transparent font-body text-[12.5px] leading-[18px] text-card-text placeholder:text-text-muted focus:outline-none [&::-webkit-search-cancel-button]:hidden"
             />
             <button
               type="button"
