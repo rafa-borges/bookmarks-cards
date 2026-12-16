@@ -2,9 +2,20 @@ import sampleCards from '../data/sample-cards.ts';
 import type { BookmarkCard, BookmarkSpace } from '../types/BookmarkCards.ts';
 import { bookmarksToSpaces, MAIN_SPACE_ID, MAIN_SPACE_NAME } from './bookmarks-to-cards.ts';
 import { getBrowserInstance } from './browser-instance.ts';
+import {
+  DEFAULT_EXTENSION_SETTINGS,
+  type DynamicCardConfig,
+  MAX_DYNAMIC_CARD_ITEMS,
+} from './extension-settings.ts';
 import { sessionsToCards } from './sessions-to-cards.ts';
 
-export async function loadBookmarkSpaces(): Promise<BookmarkSpace[]> {
+export interface LoadBookmarkSpacesOptions {
+  readonly recentlyClosed?: DynamicCardConfig;
+}
+
+export async function loadBookmarkSpaces(
+  options: LoadBookmarkSpacesOptions = {},
+): Promise<BookmarkSpace[]> {
   const browser = getBrowserInstance();
   if (!browser?.bookmarks?.getTree) {
     return [
@@ -19,10 +30,14 @@ export async function loadBookmarkSpaces(): Promise<BookmarkSpace[]> {
 
   const spaces = await bookmarksToSpaces(() => browser.bookmarks.getTree());
   const mainSpace = spaces[0];
+  const recentlyClosed = options.recentlyClosed ?? DEFAULT_EXTENSION_SETTINGS.recentlyClosed;
 
-  if (mainSpace && browser.sessions?.getRecentlyClosed) {
+  if (mainSpace && recentlyClosed.enabled && browser.sessions?.getRecentlyClosed) {
     try {
-      const recentlyClosedCard = await sessionsToCards(() => browser.sessions.getRecentlyClosed());
+      const recentlyClosedCard = await sessionsToCards(
+        () => browser.sessions.getRecentlyClosed({ maxResults: MAX_DYNAMIC_CARD_ITEMS }),
+        recentlyClosed.limit,
+      );
       if (recentlyClosedCard) {
         spaces[0] = {
           ...mainSpace,
@@ -37,7 +52,9 @@ export async function loadBookmarkSpaces(): Promise<BookmarkSpace[]> {
   return spaces;
 }
 
-export async function loadBookmarkCards(): Promise<BookmarkCard[]> {
-  const spaces = await loadBookmarkSpaces();
+export async function loadBookmarkCards(
+  options?: LoadBookmarkSpacesOptions,
+): Promise<BookmarkCard[]> {
+  const spaces = await loadBookmarkSpaces(options);
   return [...(spaces[0]?.cards ?? [])];
 }

@@ -159,4 +159,110 @@ describe('loadBookmarkSpaces', () => {
     expect(spaces[0]?.cards.map((card) => card.name)).toEqual(['Bar', 'Recently Closed']);
     expect(spaces[1]?.cards.map((card) => card.name)).toEqual(['Archive']);
   });
+
+  it('skips querying sessions and omits Recently Closed when disabled', async () => {
+    const getRecentlyClosed = vi.fn().mockResolvedValue([
+      {
+        lastModified: 1,
+        tab: {
+          sessionId: 'closed-1',
+          title: 'Docs - Example',
+          url: 'https://docs.example.com',
+        },
+      },
+    ]);
+
+    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+      runtime: {
+        getURL: (path: string) => `chrome-extension://test-id${path}`,
+      },
+      bookmarks: {
+        getTree: vi.fn().mockResolvedValue([
+          {
+            id: '0',
+            title: '',
+            children: [
+              {
+                id: '1',
+                parentId: '0',
+                title: 'Bar',
+                children: [{ id: '10', title: 'Example', url: 'https://example.com' }],
+              },
+            ],
+          },
+        ]),
+      },
+      sessions: {
+        getRecentlyClosed,
+      },
+    } as unknown as typeof chrome);
+
+    const spaces = await loadBookmarkSpaces({
+      recentlyClosed: { enabled: false, limit: 5 },
+    });
+
+    expect(getRecentlyClosed).not.toHaveBeenCalled();
+    expect(spaces[0]?.cards.map((card) => card.name)).toEqual(['Bar']);
+  });
+
+  it('requests up to 25 raw sessions and applies the configured Recently Closed limit', async () => {
+    const getRecentlyClosed = vi.fn().mockResolvedValue([
+      {
+        lastModified: 100,
+        window: { tabs: [] },
+      },
+      {
+        lastModified: 99,
+        tab: {
+          sessionId: 'chrome-1',
+          title: 'Settings',
+          url: 'chrome://settings',
+        },
+      },
+      ...Array.from({ length: 10 }, (_, index) => ({
+        lastModified: 50 - index,
+        tab: {
+          sessionId: `closed-${index + 1}`,
+          title: `Tab ${index + 1}`,
+          url: `https://example.com/${index + 1}`,
+        },
+      })),
+    ]);
+
+    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+      runtime: {
+        getURL: (path: string) => `chrome-extension://test-id${path}`,
+      },
+      bookmarks: {
+        getTree: vi.fn().mockResolvedValue([
+          {
+            id: '0',
+            title: '',
+            children: [
+              {
+                id: '1',
+                parentId: '0',
+                title: 'Bar',
+                children: [{ id: '10', title: 'Example', url: 'https://example.com' }],
+              },
+            ],
+          },
+        ]),
+      },
+      sessions: {
+        getRecentlyClosed,
+      },
+    } as unknown as typeof chrome);
+
+    const spaces = await loadBookmarkSpaces({
+      recentlyClosed: { enabled: true, limit: 7 },
+    });
+
+    expect(getRecentlyClosed).toHaveBeenCalledWith({ maxResults: 25 });
+    const recentlyClosedCard = spaces[0]?.cards.find((card) => card.id === 'recently-closed');
+    expect(recentlyClosedCard?.isVirtual).toBe(true);
+    expect(recentlyClosedCard?.items).toHaveLength(7);
+    expect(recentlyClosedCard?.items[0]?.url).toBe('https://example.com/1');
+    expect(recentlyClosedCard?.items[6]?.url).toBe('https://example.com/7');
+  });
 });

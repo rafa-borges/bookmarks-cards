@@ -1,9 +1,14 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import BookmarksCards from '../../components/BookmarksCards.tsx';
 import { InsightsModal } from '../../components/InsightsModal.tsx';
-import { SettingsPanel } from '../../components/SettingsPanel.tsx';
+import {
+  APPEARANCE_SECTION_ID,
+  SettingsPanel,
+  type SettingsSectionTab,
+} from '../../components/SettingsPanel.tsx';
 import { SpacesSwitcher } from '../../components/SpacesSwitcher.tsx';
 import { SplitViewPopover } from '../../components/SplitViewPopover.tsx';
+import { CARDS_SECTION_ID, CardsSection } from '../../components/settings/CardsSection.tsx';
 import { WhatsNewBar } from '../../components/WhatsNewBar.tsx';
 import { WhatsNewPopover } from '../../components/WhatsNewPopover.tsx';
 import { RECENT_WHATS_NEW, type WhatsNewAction } from '../../data/whats-new.ts';
@@ -11,6 +16,7 @@ import { cardClicked } from '../../helpers/card-handlers.ts';
 import { switchToOpenTab } from '../../helpers/open-tabs.ts';
 import { useBookmarkCards } from '../../hooks/useBookmarkCards.ts';
 import { useBookmarkInsights } from '../../hooks/useBookmarkInsights.ts';
+import { useExtensionSettings } from '../../hooks/useExtensionSettings.ts';
 import { useFont } from '../../hooks/useFont.ts';
 import { useOpenTabs } from '../../hooks/useOpenTabs.ts';
 import { useSpaceNavigation } from '../../hooks/useSpaceNavigation.ts';
@@ -23,7 +29,10 @@ interface AppProps {
 }
 
 function App({ version }: AppProps) {
-  const { spaces, cards, allCards } = useBookmarkCards();
+  const { settings, updateRecentlyClosed } = useExtensionSettings();
+  const { spaces, cards, allCards } = useBookmarkCards({
+    recentlyClosed: settings.recentlyClosed,
+  });
   const openTabsByUrl = useOpenTabs();
   const { theme, setTheme } = useTheme();
   const { font, setFont } = useFont();
@@ -31,6 +40,7 @@ function App({ version }: AppProps) {
   const splitViewState = useSplitView();
   const { release, isBannerVisible, dismiss } = useWhatsNew();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [activeSettingsSection, setActiveSettingsSection] = useState<string>(APPEARANCE_SECTION_ID);
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
   const [isSplitViewOpen, setIsSplitViewOpen] = useState(false);
   const { activeSpace, slideDirection, selectSpace } = useSpaceNavigation(spaces, {
@@ -42,12 +52,29 @@ function App({ version }: AppProps) {
 
   const handleWhatsNewAction = useCallback((action: WhatsNewAction) => {
     if (action.type === 'open-theme-picker') {
+      setActiveSettingsSection(APPEARANCE_SECTION_ID);
       setIsSettingsOpen(true);
       footerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
     } else if (action.type === 'open-insights') {
       setIsInsightsOpen(true);
     }
   }, []);
+
+  const settingsSections = useMemo<readonly SettingsSectionTab[]>(
+    () => [
+      {
+        id: CARDS_SECTION_ID,
+        label: 'Cards',
+        content: (
+          <CardsSection
+            recentlyClosed={settings.recentlyClosed}
+            onUpdateRecentlyClosed={updateRecentlyClosed}
+          />
+        ),
+      },
+    ],
+    [settings.recentlyClosed, updateRecentlyClosed],
+  );
 
   const unusedBookmarkIds =
     insightsState.hasHistoryPermission && insightsState.dimUnusedOnCards
@@ -87,6 +114,9 @@ function App({ version }: AppProps) {
             onSelectFont={setFont}
             isOpen={isSettingsOpen}
             onOpenChange={setIsSettingsOpen}
+            sections={settingsSections}
+            activeSectionId={activeSettingsSection}
+            onActiveSectionChange={setActiveSettingsSection}
           />
           <InsightsModal
             cards={cards}
