@@ -1,6 +1,6 @@
 export const THEME_IDS = [
   'glovo',
-  'blue-light',
+  'red-light',
   'blue-dark',
   'orchid',
   'sunset',
@@ -26,7 +26,7 @@ const FORBIDDEN_SPACE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export const THEMES: readonly ThemeDefinition[] = [
   { id: 'glovo', name: 'Glovo', swatches: ['#363636', '#00a082', '#ffc244'] },
-  { id: 'blue-light', name: 'Blue Light', swatches: ['#ffffff', '#007fc8', '#eaf3fa'] },
+  { id: 'red-light', name: 'Red Light', swatches: ['#ffffff', '#a9282f', '#f6e7e8'] },
   { id: 'blue-dark', name: 'Blue Dark', swatches: ['#132238', '#007fc8', '#38bdf8'] },
   { id: 'orchid', name: 'Orchid', swatches: ['#282036', '#a855f7', '#f472b6'] },
   { id: 'sunset', name: 'Sunset', swatches: ['#332b24', '#f97316', '#fbbf24'] },

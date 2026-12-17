@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
+import type { BookmarkLookup } from '../helpers/bookmark-match.ts';
 import { getBrowserInstance } from '../helpers/browser-instance.ts';
-import { loadTrendingContentCard } from '../helpers/trending-content.ts';
+import {
+  type LoadTrendingContentOptions,
+  loadTrendingContentCard,
+} from '../helpers/trending-content.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 
 export const TRENDING_REFRESH_DEBOUNCE_MS = 500;
@@ -9,6 +13,8 @@ export interface UseTrendingContentOptions {
   readonly enabled: boolean;
   readonly limit: number;
   readonly hasHistoryPermission: boolean;
+  readonly bookmarkLookup?: BookmarkLookup;
+  readonly excludedNormalizedUrls?: ReadonlySet<string>;
 }
 
 export interface UseTrendingContentResult {
@@ -25,6 +31,8 @@ export function useTrendingContent({
   enabled,
   limit,
   hasHistoryPermission,
+  bookmarkLookup,
+  excludedNormalizedUrls,
 }: UseTrendingContentOptions): UseTrendingContentResult {
   const [trendingCard, setTrendingCard] = useState<BookmarkCard | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -46,7 +54,12 @@ export function useTrendingContent({
       const currentRequestId = ++requestId;
       setIsLoading(true);
       try {
-        const nextCard = await loadTrendingContentCard({ limit });
+        const loadOptions: LoadTrendingContentOptions = {
+          limit,
+          ...(bookmarkLookup ? { bookmarkLookup } : {}),
+          ...(excludedNormalizedUrls ? { excludedNormalizedUrls } : {}),
+        };
+        const nextCard = await loadTrendingContentCard(loadOptions);
         if (isActive && currentRequestId === requestId) {
           setTrendingCard(nextCard);
           setIsLoading(false);
@@ -94,7 +107,7 @@ export function useTrendingContent({
         event.removeListener(scheduleRefresh);
       }
     };
-  }, [isActiveMode, limit]);
+  }, [isActiveMode, limit, bookmarkLookup, excludedNormalizedUrls]);
 
   return {
     trendingCard: isActiveMode ? trendingCard : null,

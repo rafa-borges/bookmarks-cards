@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BookmarkCard, BookmarkSpace } from '../types/BookmarkCards.ts';
 import { DAY_MS } from './bookmark-insights.ts';
+import { buildBookmarkLookup, buildNormalizedUrlSet } from './bookmark-match.ts';
 import * as browserInstance from './browser-instance.ts';
 import {
   GET_VISITS_BATCH_SIZE,
@@ -334,6 +335,110 @@ describe('loadTrendingContentCard', () => {
       name: 'org/repo',
       badge: '12',
       icon: 'chrome-extension://test-id/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2Forg%2Frepo&size=32',
+    });
+  });
+
+  it('uses bookmarked titles, aggregates similar Workday links, and excludes Key Links before slicing to limit', async () => {
+    const keyLinksCard: BookmarkCard = {
+      id: 'key',
+      name: 'Key Links',
+      isNested: false,
+      items: [
+        {
+          id: 'k1',
+          name: 'Gmail',
+          url: 'https://mail.google.com/mail/u/0/',
+          icon: 'chrome-extension://test-extension-id/_favicon/?pageUrl=gmail',
+        },
+      ],
+    };
+    const hrCard: BookmarkCard = {
+      id: 'hr',
+      name: 'HR',
+      isNested: false,
+      items: [
+        {
+          id: 'b1',
+          name: 'Workday Portal',
+          url: 'https://www.myworkday.com/deliveryhero/d/home.htmld',
+          icon: 'chrome-extension://test-extension-id/_favicon/?pageUrl=workday',
+        },
+      ],
+    };
+
+    const bookmarkLookup = buildBookmarkLookup([keyLinksCard, hrCard]);
+    const excludedNormalizedUrls = buildNormalizedUrlSet([keyLinksCard]);
+
+    const searchHistory = vi.fn().mockResolvedValue([
+      {
+        id: '1',
+        url: 'https://mail.google.com/mail/u/0/#inbox', // Matches Key Link -> excluded
+        title: 'Inbox (4) - user@example.com - Gmail',
+        visitCount: 99,
+        lastVisitTime: NOW - 1000,
+      },
+      {
+        id: '2',
+        url: 'https://wd3.myworkday.com/deliveryhero/d/task/1422$3512.htmld',
+        title: 'Submit Time Off - Workday',
+        visitCount: 3,
+        lastVisitTime: NOW - 2000,
+      },
+      {
+        id: '3',
+        url: 'https://wd3.myworkday.com/deliveryhero/d/inst/15$158872/rel-task/2998$21162.htmld',
+        title: 'My Team - Workday',
+        visitCount: 4,
+        lastVisitTime: NOW - 1500,
+      },
+      {
+        id: '4',
+        url: 'https://docs.example.com/rfc',
+        title: 'RFC Doc - Docs',
+        visitCount: 5,
+        lastVisitTime: NOW - 3000,
+      },
+    ]);
+
+    const getVisits = vi.fn().mockImplementation(async ({ url }: { url: string }) => {
+      if (url.includes('1422')) {
+        return [
+          { id: 'w1', visitTime: NOW - 2000 },
+          { id: 'w2', visitTime: NOW - 4000 },
+        ];
+      }
+      if (url.includes('158872')) {
+        return [
+          { id: 'w3', visitTime: NOW - 1500 },
+          { id: 'w4', visitTime: NOW - 2500 },
+          { id: 'w5', visitTime: NOW - 3500 },
+        ];
+      }
+      return [{ id: 'd1', visitTime: NOW - 3000 }];
+    });
+
+    const card = await loadTrendingContentCard({
+      searchHistory,
+      getVisits,
+      now: NOW,
+      limit: 2,
+      bookmarkLookup,
+      excludedNormalizedUrls,
+    });
+
+    // Key Link was filtered out before getVisits and before slicing to limit=2
+    expect(getVisits).not.toHaveBeenCalledWith({ url: 'https://mail.google.com/mail/u/0/#inbox' });
+    expect(card?.items).toHaveLength(2);
+    expect(card?.items[0]).toMatchObject({
+      id: 'trending-https://myworkday.com/deliveryhero',
+      name: 'Workday Portal',
+      icon: 'chrome-extension://test-extension-id/_favicon/?pageUrl=workday',
+      badge: '5',
+    });
+    expect(card?.items[1]).toMatchObject({
+      id: 'trending-https://docs.example.com/rfc',
+      name: 'RFC Doc',
+      badge: '1',
     });
   });
 });

@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import type { SearchIconPosition } from '../helpers/extension-settings.ts';
 import type { OpenTabTarget } from '../helpers/open-tabs.ts';
 import type { SpaceSlideDirection } from '../hooks/useSpaceNavigation.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
@@ -17,6 +18,7 @@ interface BookmarksCardsProps {
   openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
   onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
   searchSlot?: ReactNode;
+  searchPosition?: SearchIconPosition;
 }
 
 function BookmarksCards({
@@ -31,6 +33,7 @@ function BookmarksCards({
   openTabsByUrl,
   onSwitchToTab,
   searchSlot,
+  searchPosition = 'right',
 }: BookmarksCardsProps) {
   const resolvedKeyCard =
     keyLinksCard === undefined ? (cards[0] && !cards[0].isVirtual ? cards[0] : null) : keyLinksCard;
@@ -60,6 +63,9 @@ function BookmarksCards({
     <div>
       {(resolvedKeyCard || searchSlot) && (
         <div className="mb-[8px] flex items-stretch gap-[8px]">
+          {searchPosition === 'left' && searchSlot && (
+            <div className="flex shrink-0">{searchSlot}</div>
+          )}
           {resolvedKeyCard && (
             <KeyLinksBar
               key={`key-${resolvedKeyCard.id}`}
@@ -70,7 +76,7 @@ function BookmarksCards({
               className="min-w-0 flex-1"
             />
           )}
-          {searchSlot && (
+          {searchPosition === 'right' && searchSlot && (
             <div className={resolvedKeyCard ? 'flex shrink-0' : 'ml-auto flex shrink-0'}>
               {searchSlot}
             </div>

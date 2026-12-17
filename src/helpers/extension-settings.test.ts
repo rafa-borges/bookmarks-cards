@@ -23,15 +23,18 @@ describe('sanitizeExtensionSettings', () => {
     ).toEqual({
       recentlyClosed: { enabled: false, limit: 5 },
       trendingContent: { enabled: false, limit: 10 },
+      searchPosition: 'right',
     });
 
     expect(
       sanitizeExtensionSettings({
         trendingContent: { limit: 15 },
+        searchPosition: 'left',
       }),
     ).toEqual({
       recentlyClosed: { enabled: true, limit: 5 },
       trendingContent: { enabled: false, limit: 15 },
+      searchPosition: 'left',
     });
   });
 
@@ -44,6 +47,7 @@ describe('sanitizeExtensionSettings', () => {
     ).toEqual({
       recentlyClosed: { enabled: true, limit: MIN_DYNAMIC_CARD_ITEMS },
       trendingContent: { enabled: true, limit: MAX_DYNAMIC_CARD_ITEMS },
+      searchPosition: 'right',
     });
 
     expect(
@@ -54,6 +58,7 @@ describe('sanitizeExtensionSettings', () => {
     ).toEqual({
       recentlyClosed: { enabled: true, limit: MIN_DYNAMIC_CARD_ITEMS },
       trendingContent: { enabled: true, limit: 8 },
+      searchPosition: 'right',
     });
   });
 
@@ -62,6 +67,7 @@ describe('sanitizeExtensionSettings', () => {
       sanitizeExtensionSettings({
         recentlyClosed: { enabled: 'yes', limit: Number.NaN },
         trendingContent: { enabled: 1, limit: Number.POSITIVE_INFINITY },
+        searchPosition: 'center',
       }),
     ).toEqual(DEFAULT_EXTENSION_SETTINGS);
 
@@ -69,6 +75,7 @@ describe('sanitizeExtensionSettings', () => {
       sanitizeExtensionSettings({
         recentlyClosed: { enabled: null, limit: Number.NEGATIVE_INFINITY },
         trendingContent: 'corrupt',
+        searchPosition: 123,
       }),
     ).toEqual(DEFAULT_EXTENSION_SETTINGS);
 
@@ -76,10 +83,12 @@ describe('sanitizeExtensionSettings', () => {
       sanitizeExtensionSettings({
         recentlyClosed: [],
         trendingContent: { enabled: true, limit: '12' },
+        searchPosition: 'left',
       }),
     ).toEqual({
       recentlyClosed: DEFAULT_EXTENSION_SETTINGS.recentlyClosed,
       trendingContent: { enabled: true, limit: 10 },
+      searchPosition: 'left',
     });
   });
 
@@ -87,6 +96,7 @@ describe('sanitizeExtensionSettings', () => {
     const input = {
       recentlyClosed: { enabled: false, limit: 8 },
       trendingContent: { enabled: true, limit: 12 },
+      searchPosition: 'left' as const,
     };
     const result = sanitizeExtensionSettings(input);
 

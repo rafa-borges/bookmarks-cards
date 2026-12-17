@@ -8,11 +8,15 @@ import {
   type SettingsSectionTab,
 } from '../../components/SettingsPanel.tsx';
 import { SpacesSwitcher } from '../../components/SpacesSwitcher.tsx';
-import { SplitViewPopover } from '../../components/SplitViewPopover.tsx';
 import { CARDS_SECTION_ID, CardsSection } from '../../components/settings/CardsSection.tsx';
+import {
+  SPLIT_VIEW_SECTION_ID,
+  SplitViewSection,
+} from '../../components/settings/SplitViewSection.tsx';
 import { WhatsNewBar } from '../../components/WhatsNewBar.tsx';
 import { WhatsNewPopover } from '../../components/WhatsNewPopover.tsx';
 import { RECENT_WHATS_NEW, type WhatsNewAction } from '../../data/whats-new.ts';
+import { buildBookmarkLookup, buildNormalizedUrlSet } from '../../helpers/bookmark-match.ts';
 import { cardClicked } from '../../helpers/card-handlers.ts';
 import { switchToOpenTab } from '../../helpers/open-tabs.ts';
 import { insertTrendingCard } from '../../helpers/trending-content.ts';
@@ -33,35 +37,44 @@ interface AppProps {
 }
 
 function App({ version }: AppProps) {
-  const { settings, updateRecentlyClosed, updateTrendingContent } = useExtensionSettings();
+  const { settings, updateRecentlyClosed, updateTrendingContent, updateSearchPosition } =
+    useExtensionSettings();
   const historyPermission = useHistoryPermission();
   const {
     spaces: bookmarkSpaces,
     cards: bookmarkCards,
     allCards: allBookmarkCards,
+    isLoading: isBookmarksLoading,
   } = useBookmarkCards({
     recentlyClosed: settings.recentlyClosed,
   });
+  const bookmarkLookup = useMemo(() => buildBookmarkLookup(allBookmarkCards), [allBookmarkCards]);
+  const mainKeyLinksCard =
+    bookmarkCards[0] && !bookmarkCards[0].isVirtual ? bookmarkCards[0] : null;
+  const excludedTrendingUrls = useMemo(
+    () => buildNormalizedUrlSet(mainKeyLinksCard ? [mainKeyLinksCard] : []),
+    [mainKeyLinksCard],
+  );
   const { trendingCard } = useTrendingContent({
-    enabled: settings.trendingContent.enabled,
+    enabled: settings.trendingContent.enabled && !isBookmarksLoading,
     limit: settings.trendingContent.limit,
     hasHistoryPermission: historyPermission.hasHistoryPermission,
+    bookmarkLookup,
+    excludedNormalizedUrls: excludedTrendingUrls,
   });
   const spaces = useMemo(
     () => insertTrendingCard(bookmarkSpaces, trendingCard),
     [bookmarkSpaces, trendingCard],
   );
-  const cards = useMemo(() => [...(spaces[0]?.cards ?? [])], [spaces]);
   const openTabsByUrl = useOpenTabs();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [activeSettingsSection, setActiveSettingsSection] = useState<string>(APPEARANCE_SECTION_ID);
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
-  const [isSplitViewOpen, setIsSplitViewOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const { activeSpace, slideDirection, selectSpace } = useSpaceNavigation(spaces, {
-    disabled: isSettingsOpen || isInsightsOpen || isSplitViewOpen || isSearchOpen,
+    disabled: isSettingsOpen || isInsightsOpen || isSearchOpen,
   });
-  const { theme, isSpaceOverride, setTheme, resetSpaceTheme } = useTheme(activeSpace);
+  const { theme, setTheme } = useTheme(activeSpace);
   const { font, setFont } = useFont();
   const insightsState = useBookmarkInsights(bookmarkCards, allBookmarkCards, historyPermission);
   const splitViewState = useSplitView();
@@ -97,13 +110,26 @@ function App({ version }: AppProps) {
           />
         ),
       },
+      {
+        id: SPLIT_VIEW_SECTION_ID,
+        label: 'Split View',
+        badge:
+          splitViewState.isSupported && splitViewState.pausedPairs.length > 0
+            ? splitViewState.pausedPairs.length
+            : undefined,
+        content: (
+          <SplitViewSection splitViewState={splitViewState} bookmarkLookup={bookmarkLookup} />
+        ),
+      },
     ],
     [
+      bookmarkLookup,
       historyPermission.hasHistoryPermission,
       historyPermission.requestHistoryPermission,
       historyPermission.revokeHistoryPermission,
       settings.recentlyClosed,
       settings.trendingContent,
+      splitViewState,
       updateRecentlyClosed,
       updateTrendingContent,
     ],
@@ -113,8 +139,6 @@ function App({ version }: AppProps) {
     insightsState.hasHistoryPermission && insightsState.dimUnusedOnCards
       ? insightsState.insights.unusedBookmarkIds
       : undefined;
-
-  const mainKeyLinksCard = cards[0] && !cards[0].isVirtual ? cards[0] : null;
 
   return (
     <>
@@ -133,11 +157,13 @@ function App({ version }: AppProps) {
           unusedBookmarkIds={unusedBookmarkIds}
           openTabsByUrl={openTabsByUrl}
           onSwitchToTab={switchToOpenTab}
+          searchPosition={settings.searchPosition}
           searchSlot={
             <BookmarkSearch
               spaces={spaces}
               openTabsByUrl={openTabsByUrl}
               onSwitchToTab={switchToOpenTab}
+              position={settings.searchPosition}
               isOpen={isSearchOpen}
               onOpenChange={setIsSearchOpen}
             />
@@ -154,11 +180,10 @@ function App({ version }: AppProps) {
             onSelectTheme={setTheme}
             currentFont={font}
             onSelectFont={setFont}
+            searchPosition={settings.searchPosition}
+            onSelectSearchPosition={updateSearchPosition}
             activeSpaceName={activeSpace.name}
             isSecondarySpace={!activeSpace.isMain}
-            isSpaceThemeOverride={isSpaceOverride}
-            onResetSpaceTheme={resetSpaceTheme}
-            hasSecondarySpaces={spaces.length > 1}
             isOpen={isSettingsOpen}
             onOpenChange={setIsSettingsOpen}
             sections={settingsSections}
@@ -170,12 +195,6 @@ function App({ version }: AppProps) {
             insightsState={insightsState}
             isOpen={isInsightsOpen}
             onOpenChange={setIsInsightsOpen}
-          />
-          <SplitViewPopover
-            splitViewState={splitViewState}
-            bookmarkCards={allBookmarkCards}
-            isOpen={isSplitViewOpen}
-            onOpenChange={setIsSplitViewOpen}
           />
           <WhatsNewPopover
             versionLabel={version}

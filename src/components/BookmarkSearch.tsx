@@ -13,6 +13,7 @@ import {
   searchBookmarks,
 } from '../helpers/bookmark-search.ts';
 import { getBrowserInstance } from '../helpers/browser-instance.ts';
+import type { SearchIconPosition } from '../helpers/extension-settings.ts';
 import { findOpenTabForUrl, type OpenTabTarget } from '../helpers/open-tabs.ts';
 import type { BookmarkSpace } from '../types/BookmarkCards.ts';
 
@@ -20,6 +21,7 @@ interface BookmarkSearchProps {
   spaces: readonly BookmarkSpace[];
   openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
   onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
+  position?: SearchIconPosition;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
 }
@@ -99,6 +101,7 @@ export function BookmarkSearch({
   spaces,
   openTabsByUrl,
   onSwitchToTab,
+  position = 'right',
   isOpen: controlledIsOpen,
   onOpenChange,
 }: BookmarkSearchProps) {
@@ -364,7 +367,7 @@ export function BookmarkSearch({
         <div
           role="dialog"
           aria-label="Search bookmarks"
-          className="absolute top-full right-0 z-50 mt-[6px] w-[360px] max-w-[calc(100vw-30px)] rounded-[6px] border-2 border-accent bg-card-bg p-[8px] text-card-text shadow-lg"
+          className={`absolute top-full ${position === 'left' ? 'left-0' : 'right-0'} z-50 mt-[6px] w-[560px] max-w-[calc(100vw-30px)] rounded-[6px] border-2 border-accent bg-card-bg p-[8px] text-card-text shadow-lg`}
         >
           <div className="flex items-center gap-[6px] border-b border-card-border pb-[6px]">
             <span className="inline-flex text-text-muted">
@@ -409,7 +412,7 @@ export function BookmarkSearch({
             </div>
           ) : (
             <>
-              <ul className="m-0 mt-[6px] flex max-h-[340px] list-none flex-col gap-[2px] overflow-y-auto p-0">
+              <ul className="m-0 mt-[6px] flex max-h-[calc(100vh-140px)] list-none flex-col gap-[2px] overflow-x-hidden overflow-y-auto p-0">
                 {results.map((result, index) => {
                   const isActive = index === safeActiveIndex;
                   const openTab = findOpenTabForUrl(result.url, openTabsByUrl);
@@ -443,7 +446,7 @@ export function BookmarkSearch({
                         <span
                           data-card-group="true"
                           title={result.cardName}
-                          className={`max-w-[110px] shrink-0 truncate rounded-[3px] border px-[5px] py-[1px] text-[10px] leading-[14px] ${
+                          className={`max-w-[160px] shrink-0 truncate rounded-[3px] border px-[5px] py-[1px] text-[10px] leading-[14px] ${
                             isActive
                               ? 'border-current/25 text-item-hover-text'
                               : 'border-card-border bg-page-bg text-text-muted'
@@ -455,7 +458,7 @@ export function BookmarkSearch({
                           <span
                             data-space-badge="true"
                             title={result.spaceName}
-                            className="max-w-[80px] shrink-0 truncate rounded-[3px] bg-header-bg px-[5px] py-[1px] font-heading text-[9px] leading-[13px] font-semibold text-header-text"
+                            className="max-w-[110px] shrink-0 truncate rounded-[3px] bg-header-bg px-[5px] py-[1px] font-heading text-[9px] leading-[13px] font-semibold text-header-text"
                           >
                             {result.spaceName}
                           </span>

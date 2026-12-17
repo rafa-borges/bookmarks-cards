@@ -456,4 +456,27 @@ describe('BookmarkSearch', () => {
     expect(trigger).toBeVisible();
     expect(trigger.closest('.ml-auto')).not.toBeNull();
   });
+
+  it('places search icon on the left of Key Links and anchors dialog left when position="left"', () => {
+    render(
+      <BookmarksCards
+        cards={fixtureSpaces[0]?.cards ?? []}
+        onCardClick={vi.fn()}
+        searchPosition="left"
+        searchSlot={<BookmarkSearch spaces={fixtureSpaces} position="left" />}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /search bookmarks/i });
+    const keyLinksRegion = screen.getByRole('region', { name: 'Bookmarks Bar' });
+
+    expect(
+      trigger.compareDocumentPosition(keyLinksRegion) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'Search bookmarks' });
+    expect(dialog).toHaveClass('left-0');
+    expect(dialog).not.toHaveClass('right-0');
+  });
 });

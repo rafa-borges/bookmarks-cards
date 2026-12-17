@@ -1,3 +1,5 @@
+export type SearchIconPosition = 'left' | 'right';
+
 export interface DynamicCardConfig {
   readonly enabled: boolean;
   readonly limit: number;
@@ -6,6 +8,7 @@ export interface DynamicCardConfig {
 export interface ExtensionSettings {
   readonly recentlyClosed: DynamicCardConfig;
   readonly trendingContent: DynamicCardConfig;
+  readonly searchPosition: SearchIconPosition;
 }
 
 export const EXTENSION_SETTINGS_STORAGE_KEY = 'bookmarks-cards-settings';
@@ -22,7 +25,12 @@ export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
     enabled: false,
     limit: 10,
   },
+  searchPosition: 'right',
 };
+
+function sanitizeSearchPosition(raw: unknown): SearchIconPosition {
+  return raw === 'left' || raw === 'right' ? raw : DEFAULT_EXTENSION_SETTINGS.searchPosition;
+}
 
 function sanitizeDynamicCardConfig(raw: unknown, fallback: DynamicCardConfig): DynamicCardConfig {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -48,6 +56,7 @@ export function sanitizeExtensionSettings(raw: unknown): ExtensionSettings {
     return {
       recentlyClosed: { ...DEFAULT_EXTENSION_SETTINGS.recentlyClosed },
       trendingContent: { ...DEFAULT_EXTENSION_SETTINGS.trendingContent },
+      searchPosition: DEFAULT_EXTENSION_SETTINGS.searchPosition,
     };
   }
 
@@ -62,5 +71,6 @@ export function sanitizeExtensionSettings(raw: unknown): ExtensionSettings {
       candidate.trendingContent,
       DEFAULT_EXTENSION_SETTINGS.trendingContent,
     ),
+    searchPosition: sanitizeSearchPosition(candidate.searchPosition),
   };
 }

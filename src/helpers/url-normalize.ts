@@ -22,6 +22,8 @@ const NOISE_HOSTNAMES = new Set([
 
 const NOISE_PATH_PATTERN =
   /\/(callback|oauth2?|login|signin|sign-in|sign_in|logout|sso|auth|saml)(\/|$)/i;
+const WORKDAY_NOISE_PATH_PATTERN =
+  /\/(?:wday\/authgwy|(?:login|logout)(?:[-.][^/]*)?\.htmld)(?:\/|$)/i;
 
 const GOOGLE_DOCS_PATTERN = /^\/(document|spreadsheets|presentation|forms)\/d\/([^/]+)/;
 const GOOGLE_CALENDAR_ACCOUNT_PATTERN = /^\/calendar\/u\/(\d+)(\/|$)/;
@@ -30,6 +32,46 @@ const GOOGLE_DRIVE_HOME_PATTERN =
   /^\/drive(?:\/u\/(\d+))?(?:\/(home|my-drive|recent|starred|shared-with-me|search|trash|quota))?\/?$/;
 const GOOGLE_DRIVE_FOLDER_PATTERN = /^\/drive(?:\/u\/\d+)?\/folders\/([^/]+)/;
 const FIGMA_PATTERN = /^\/(file|design|board)\/([^/]+)/;
+
+const WORKDAY_IMPL_HOST_PATTERN = /^(?:wd\d+-)?impl\.(?:my)?workday\.com$/;
+const WORKDAY_PROD_WD_HOST_PATTERN = /^wd\d+\.(?:my)?workday\.com$/;
+const WORKDAY_MYWORKDAY_SUBDOMAIN_PATTERN = /^([a-z0-9-]+)\.myworkday\.com$/;
+const WORKDAY_NON_TENANT_SEGMENTS = new Set(['wday', 'ccx', 'api', 'd', 'fx', 'email-universal']);
+
+function normalizeWorkdayUrl(hostname: string, pathname: string): string | null {
+  if (hostname.includes('-services')) {
+    return null;
+  }
+
+  const isImpl = WORKDAY_IMPL_HOST_PATTERN.test(hostname);
+  const isProdGeneric =
+    hostname === 'myworkday.com' ||
+    hostname === 'www.myworkday.com' ||
+    WORKDAY_PROD_WD_HOST_PATTERN.test(hostname);
+  const customSubdomainMatch =
+    !isImpl && !isProdGeneric ? hostname.match(WORKDAY_MYWORKDAY_SUBDOMAIN_PATTERN) : null;
+  const customSubdomain = customSubdomainMatch?.[1];
+
+  if (!isImpl && !isProdGeneric && !customSubdomain) {
+    return null;
+  }
+
+  const segments = pathname.split('/').filter(Boolean);
+  const firstSegment = segments[0]?.toLowerCase();
+
+  let tenant: string | undefined;
+  if (firstSegment && !WORKDAY_NON_TENANT_SEGMENTS.has(firstSegment)) {
+    tenant = firstSegment;
+  } else if (customSubdomain) {
+    tenant = customSubdomain.toLowerCase();
+  }
+
+  if (!tenant) {
+    return null;
+  }
+
+  return isImpl ? `https://impl.myworkday.com/${tenant}` : `https://myworkday.com/${tenant}`;
+}
 
 export function normalizeUrl(rawUrl: string): string | null {
   let parsed: URL;
@@ -95,6 +137,11 @@ export function normalizeUrl(rawUrl: string): string | null {
     }
   }
 
+  const normalizedWorkday = normalizeWorkdayUrl(hostname, parsed.pathname);
+  if (normalizedWorkday) {
+    return normalizedWorkday;
+  }
+
   const cleanPath =
     parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, '') : parsed.pathname;
 
@@ -139,7 +186,10 @@ export function isNoiseUrl(rawUrl: string): boolean {
     return true;
   }
 
-  if (NOISE_PATH_PATTERN.test(parsed.pathname)) {
+  if (
+    NOISE_PATH_PATTERN.test(parsed.pathname) ||
+    WORKDAY_NOISE_PATH_PATTERN.test(parsed.pathname)
+  ) {
     return true;
   }
 

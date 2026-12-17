@@ -265,4 +265,69 @@ describe('loadBookmarkSpaces', () => {
     expect(recentlyClosedCard?.items[0]?.url).toBe('https://example.com/1');
     expect(recentlyClosedCard?.items[6]?.url).toBe('https://example.com/7');
   });
+
+  it('uses bookmarked titles across all spaces when resolving Recently Closed items', async () => {
+    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+      runtime: {
+        getURL: (path: string) => `chrome-extension://test-id${path}`,
+      },
+      bookmarks: {
+        getTree: vi.fn().mockResolvedValue([
+          {
+            id: '0',
+            title: '',
+            children: [
+              {
+                id: '1',
+                parentId: '0',
+                title: 'Bar',
+                children: [
+                  {
+                    id: '10',
+                    title: 'Company Workday',
+                    url: 'https://www.myworkday.com/deliveryhero/d/home.htmld',
+                  },
+                  {
+                    id: '2',
+                    parentId: '1',
+                    title: '[Archive]',
+                    children: [
+                      { id: '20', title: 'Archived Wiki', url: 'https://wiki.example.com/home' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ]),
+      },
+      sessions: {
+        getRecentlyClosed: vi.fn().mockResolvedValue([
+          {
+            lastModified: 2,
+            tab: {
+              sessionId: 'closed-wd',
+              title: 'Time Off - Workday',
+              url: 'https://wd3.myworkday.com/deliveryhero/d/task/1422$3512.htmld',
+            },
+          },
+          {
+            lastModified: 1,
+            tab: {
+              sessionId: 'closed-wiki',
+              title: 'Internal Wiki - Confluence',
+              url: 'https://wiki.example.com/home?ref=nav',
+            },
+          },
+        ]),
+      },
+    } as unknown as typeof chrome);
+
+    const spaces = await loadBookmarkSpaces();
+    const recentlyClosedCard = spaces[0]?.cards.find((card) => card.id === 'recently-closed');
+    expect(recentlyClosedCard?.items.map((item) => item.name)).toEqual([
+      'Company Workday',
+      'Archived Wiki',
+    ]);
+  });
 });

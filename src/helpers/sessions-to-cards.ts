@@ -1,4 +1,5 @@
-import { type BookmarkCard, type BookmarkCardItem, getFaviconUrl } from '../types/BookmarkCards.ts';
+import type { BookmarkCard, BookmarkCardItem } from '../types/BookmarkCards.ts';
+import { type BookmarkLookup, resolveBookmarkedLink } from './bookmark-match.ts';
 import { cardItemTitle } from './card-item-title.ts';
 import {
   DEFAULT_EXTENSION_SETTINGS,
@@ -9,6 +10,7 @@ import {
 export async function sessionsToCards(
   getRecentlyClosed: () => Promise<chrome.sessions.Session[]>,
   limit: number = DEFAULT_EXTENSION_SETTINGS.recentlyClosed.limit,
+  bookmarkLookup?: BookmarkLookup,
 ): Promise<BookmarkCard | null> {
   if (Number.isFinite(limit) && limit <= 0) {
     return null;
@@ -26,11 +28,12 @@ export async function sessionsToCards(
     .slice(0, clampedLimit)
     .map((tab, index) => {
       const url = tab.url ?? '';
+      const resolved = resolveBookmarkedLink(url, cardItemTitle(tab.title), bookmarkLookup);
       return {
         id: tab.sessionId ?? `session-${index}-${url}`,
-        name: cardItemTitle(tab.title),
+        name: resolved.title,
         url,
-        icon: getFaviconUrl(url),
+        icon: resolved.icon,
       };
     });
 

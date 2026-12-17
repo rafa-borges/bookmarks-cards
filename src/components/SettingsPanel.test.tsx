@@ -36,11 +36,33 @@ describe('SettingsPanel', () => {
     expect(screen.getByRole('radio', { name: 'Glovo' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Montserrat' })).toBeChecked();
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Blue Light' }));
-    expect(onSelectTheme).toHaveBeenCalledWith('blue-light');
+    fireEvent.click(screen.getByRole('radio', { name: 'Red Light' }));
+    expect(onSelectTheme).toHaveBeenCalledWith('red-light');
+    expect(screen.queryByRole('radio', { name: 'Blue Light' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('radio', { name: 'Inter' }));
     expect(onSelectFont).toHaveBeenCalledWith('inter');
+  });
+
+  it('supports configuring search icon position (default right, switchable to left)', () => {
+    const onSelectSearchPosition = vi.fn();
+    render(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+        searchPosition="right"
+        onSelectSearchPosition={onSelectSearchPosition}
+        isOpen={true}
+      />,
+    );
+
+    expect(screen.getByRole('radio', { name: 'Right' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Left' })).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Left' }));
+    expect(onSelectSearchPosition).toHaveBeenCalledWith('left');
   });
 
   it('closes dialog on close button click, Escape, and outside click', () => {
@@ -187,8 +209,7 @@ describe('SettingsPanel', () => {
     expect(appearancePanel).toHaveAttribute('inert');
   });
 
-  it('shows space-aware Colors header states for Main, inherited secondary space, and overridden secondary space', () => {
-    const onResetSpaceTheme = vi.fn();
+  it('shows space-aware Colors header without default or use-default links', () => {
     const { rerender } = render(
       <SettingsPanel
         currentTheme="glovo"
@@ -197,7 +218,6 @@ describe('SettingsPanel', () => {
         onSelectFont={vi.fn()}
         activeSpaceName="Main"
         isSecondarySpace={false}
-        hasSecondarySpaces={false}
         isOpen={true}
       />,
     );
@@ -207,44 +227,7 @@ describe('SettingsPanel', () => {
     expect(screen.queryByText('Using default')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /use default/i })).not.toBeInTheDocument();
 
-    // Main with secondary spaces shows subtle Default hint
-    rerender(
-      <SettingsPanel
-        currentTheme="glovo"
-        onSelectTheme={vi.fn()}
-        currentFont="montserrat"
-        onSelectFont={vi.fn()}
-        activeSpaceName="Main"
-        isSecondarySpace={false}
-        hasSecondarySpaces={true}
-        isOpen={true}
-      />,
-    );
-
-    expect(screen.getByText('Colors')).toBeVisible();
-    expect(screen.getByText('Default')).toBeVisible();
-
-    // Secondary space inheriting default theme
-    rerender(
-      <SettingsPanel
-        currentTheme="glovo"
-        onSelectTheme={vi.fn()}
-        currentFont="montserrat"
-        onSelectFont={vi.fn()}
-        activeSpaceName="Work"
-        isSecondarySpace={true}
-        isSpaceThemeOverride={false}
-        onResetSpaceTheme={onResetSpaceTheme}
-        hasSecondarySpaces={true}
-        isOpen={true}
-      />,
-    );
-
-    expect(screen.getByText('Colors · Work')).toBeVisible();
-    expect(screen.getByText('Using default')).toBeVisible();
-    expect(screen.queryByRole('button', { name: /use default/i })).not.toBeInTheDocument();
-
-    // Secondary space with custom theme override
+    // Secondary space shows space name context without any default/reset link
     rerender(
       <SettingsPanel
         currentTheme="nord"
@@ -253,19 +236,13 @@ describe('SettingsPanel', () => {
         onSelectFont={vi.fn()}
         activeSpaceName="Work"
         isSecondarySpace={true}
-        isSpaceThemeOverride={true}
-        onResetSpaceTheme={onResetSpaceTheme}
-        hasSecondarySpaces={true}
         isOpen={true}
       />,
     );
 
     expect(screen.getByText('Colors · Work')).toBeVisible();
+    expect(screen.queryByText('Default')).not.toBeInTheDocument();
     expect(screen.queryByText('Using default')).not.toBeInTheDocument();
-    const resetButton = screen.getByRole('button', { name: 'Use default theme for Work' });
-    expect(resetButton).toHaveTextContent('Use default');
-
-    fireEvent.click(resetButton);
-    expect(onResetSpaceTheme).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: /use default/i })).not.toBeInTheDocument();
   });
 });

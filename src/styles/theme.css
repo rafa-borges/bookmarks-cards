@@ -30,23 +30,23 @@
   --color-text-muted: #a3a3a3;
 }
 
-:root[data-theme="blue-light"] {
-  --color-page-bg: #eaf3fa;
+:root[data-theme="red-light"] {
+  --color-page-bg: #faf6f6;
   --color-card-bg: #ffffff;
-  --color-header-bg: #007fc8;
-  --color-header-text: #ffffff;
-  --color-header-hover-bg: #005a94;
+  --color-header-bg: #f6e7e8;
+  --color-header-text: #962228;
+  --color-header-hover-bg: #a9282f;
   --color-header-hover-text: #ffffff;
-  --color-card-border: #b8d6ec;
-  --color-accent: #007fc8;
-  --color-highlight: #007fc8;
+  --color-card-border: #e6d2d3;
+  --color-accent: #b33037;
+  --color-highlight: #a9282f;
   --color-key-text: #ffffff;
-  --color-key-hover-bg: #005a94;
+  --color-key-hover-bg: #881e24;
   --color-key-hover-text: #ffffff;
-  --color-card-text: #0f2740;
-  --color-item-hover-bg: #e0f0fb;
-  --color-item-hover-text: #005a94;
-  --color-text-muted: #4a6b8a;
+  --color-card-text: #291d1e;
+  --color-item-hover-bg: #faeeef;
+  --color-item-hover-text: #881e24;
+  --color-text-muted: #705b5d;
 }
 
 :root[data-theme="blue-dark"] {

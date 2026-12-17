@@ -46,6 +46,65 @@ describe('url-normalize', () => {
     );
   });
 
+  it('canonicalizes Workday tenant views across subdomains and task/instance paths', () => {
+    expect(normalizeUrl('https://www.myworkday.com/deliveryhero/d/home.htmld')).toBe(
+      'https://myworkday.com/deliveryhero',
+    );
+    expect(normalizeUrl('https://wd3.myworkday.com/deliveryhero/d/home.htmld')).toBe(
+      'https://myworkday.com/deliveryhero',
+    );
+    expect(normalizeUrl('https://wd3.myworkday.com/deliveryhero/d/pex/home.htmld')).toBe(
+      'https://myworkday.com/deliveryhero',
+    );
+    expect(
+      normalizeUrl(
+        'https://wd3.myworkday.com/deliveryhero/d/inst/15$158872/rel-task/2998$21162.htmld?clientRequestID=abc',
+      ),
+    ).toBe('https://myworkday.com/deliveryhero');
+    expect(normalizeUrl('https://wd3.myworkday.com/deliveryhero/d/task/2997$6670.htmld')).toBe(
+      'https://myworkday.com/deliveryhero',
+    );
+    expect(normalizeUrl('https://wd3.myworkday.com/deliveryhero/d/unifiedinbox/home.htmld')).toBe(
+      'https://myworkday.com/deliveryhero',
+    );
+    expect(
+      normalizeUrl('https://wd3.myworkday.com/deliveryhero/email-universal/task/2997$6670.htmld'),
+    ).toBe('https://myworkday.com/deliveryhero');
+    expect(normalizeUrl('https://wd3.myworkday.com/deliveryhero/fx/home.flex')).toBe(
+      'https://myworkday.com/deliveryhero',
+    );
+    expect(normalizeUrl('https://wd5.workday.com/DeliveryHero/d/home.html')).toBe(
+      'https://myworkday.com/deliveryhero',
+    );
+    expect(normalizeUrl('https://deliveryhero.myworkday.com/')).toBe(
+      'https://myworkday.com/deliveryhero',
+    );
+    expect(normalizeUrl('https://deliveryhero.myworkday.com/d/home.htmld')).toBe(
+      'https://myworkday.com/deliveryhero',
+    );
+
+    // Distinct tenants stay distinct
+    expect(normalizeUrl('https://wd5.myworkday.com/othercompany/d/home.htmld')).toBe(
+      'https://myworkday.com/othercompany',
+    );
+
+    // Sandbox/impl tenants collapse internally but stay distinct from production
+    expect(normalizeUrl('https://wd3-impl.myworkday.com/deliveryhero_preview/d/home.htmld')).toBe(
+      'https://impl.myworkday.com/deliveryhero_preview',
+    );
+    expect(normalizeUrl('https://wd5-impl.workday.com/deliveryhero_preview/d/task/1$2.htmld')).toBe(
+      'https://impl.myworkday.com/deliveryhero_preview',
+    );
+
+    // External Workday marketing and career job boards are not collapsed
+    expect(normalizeUrl('https://www.workday.com/en-us/homepage.html')).toBe(
+      'https://www.workday.com/en-us/homepage.html',
+    );
+    expect(
+      normalizeUrl('https://deliveryhero.wd3.myworkdayjobs.com/en-US/careers/job/Engineer_JR123'),
+    ).toBe('https://deliveryhero.wd3.myworkdayjobs.com/en-US/careers/job/Engineer_JR123');
+  });
+
   it('rejects non-http(s) URLs', () => {
     expect(normalizeUrl('chrome://extensions')).toBeNull();
     expect(normalizeUrl('not a url')).toBeNull();
@@ -56,6 +115,11 @@ describe('url-normalize', () => {
     expect(isNoiseUrl('https://accounts.google.com/o/oauth2/auth')).toBe(true);
     expect(isNoiseUrl('https://www.google.com/search?q=vitest')).toBe(true);
     expect(isNoiseUrl('https://example.com/oauth/callback')).toBe(true);
+    expect(isNoiseUrl('https://wd3.myworkday.com/wday/authgwy/deliveryhero/login.htmld')).toBe(
+      true,
+    );
+    expect(isNoiseUrl('https://wd3.myworkday.com/deliveryhero/login-saml2.htmld')).toBe(true);
+    expect(isNoiseUrl('https://wd3.myworkday.com/deliveryhero/d/home.htmld')).toBe(false);
     expect(isNoiseUrl('https://github.com/rafa-borges/bookmarks-cards')).toBe(false);
   });
 

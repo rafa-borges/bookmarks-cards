@@ -1,10 +1,6 @@
-import {
-  type BookmarkCard,
-  type BookmarkCardItem,
-  type BookmarkSpace,
-  getFaviconUrl,
-} from '../types/BookmarkCards.ts';
+import type { BookmarkCard, BookmarkCardItem, BookmarkSpace } from '../types/BookmarkCards.ts';
 import { DAY_MS } from './bookmark-insights.ts';
+import { type BookmarkLookup, resolveBookmarkedLink } from './bookmark-match.ts';
 import { getBrowserInstance } from './browser-instance.ts';
 import { cardItemTitle } from './card-item-title.ts';
 import {
@@ -25,6 +21,8 @@ const MAX_HISTORY_SEARCH_RESULTS = 5000;
 export interface LoadTrendingContentOptions {
   readonly limit?: number;
   readonly now?: number;
+  readonly bookmarkLookup?: BookmarkLookup;
+  readonly excludedNormalizedUrls?: ReadonlySet<string>;
   readonly searchHistory?: (
     query: chrome.history.HistoryQuery,
   ) => Promise<chrome.history.HistoryItem[]>;
@@ -109,7 +107,7 @@ export async function loadTrendingContentCard(
     }
 
     const normalizedUrl = normalizeUrl(item.url);
-    if (!normalizedUrl) {
+    if (!normalizedUrl || options.excludedNormalizedUrls?.has(normalizedUrl)) {
       continue;
     }
 
@@ -222,10 +220,18 @@ export async function loadTrendingContentCard(
 
   const rankedEntries = Array.from(aggregatedByNormalized.values())
     .filter((entry) => entry.visitCount > 0)
-    .map((entry) => ({
-      ...entry,
-      displayName: entry.title || getDomain(entry.url),
-    }))
+    .map((entry) => {
+      const resolved = resolveBookmarkedLink(
+        entry.url,
+        entry.title || getDomain(entry.url),
+        options.bookmarkLookup,
+      );
+      return {
+        ...entry,
+        displayName: resolved.title,
+        icon: resolved.icon,
+      };
+    })
     .sort(
       (a, b) =>
         b.visitCount - a.visitCount ||
@@ -242,7 +248,7 @@ export async function loadTrendingContentCard(
     id: `trending-${entry.normalizedUrl}`,
     name: entry.displayName,
     url: entry.url,
-    icon: getFaviconUrl(entry.url),
+    icon: entry.icon,
     badge: String(entry.visitCount),
     tooltip: formatVisitTooltip(entry.visitCount),
   }));

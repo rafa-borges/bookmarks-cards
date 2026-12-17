@@ -39,15 +39,15 @@ describe('useTheme', () => {
     expect(document.documentElement.dataset.theme).toBe('glovo');
 
     act(() => {
-      result.current.setTheme('blue-light');
+      result.current.setTheme('red-light');
     });
 
-    expect(result.current.theme).toBe('blue-light');
-    expect(result.current.defaultTheme).toBe('blue-light');
+    expect(result.current.theme).toBe('red-light');
+    expect(result.current.defaultTheme).toBe('red-light');
     expect(result.current.isSpaceOverride).toBe(false);
-    expect(document.documentElement.dataset.theme).toBe('blue-light');
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('blue-light');
-    expect(syncSet).toHaveBeenCalledWith({ [THEME_STORAGE_KEY]: 'blue-light' });
+    expect(document.documentElement.dataset.theme).toBe('red-light');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('red-light');
+    expect(syncSet).toHaveBeenCalledWith({ [THEME_STORAGE_KEY]: 'red-light' });
 
     unmount();
     expect(removeListener).toHaveBeenCalledOnce();

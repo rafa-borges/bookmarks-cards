@@ -40,6 +40,7 @@ describe('useExtensionSettings', () => {
     const expectedAfterFirst = {
       recentlyClosed: { enabled: false, limit: 12 },
       trendingContent: { enabled: false, limit: 10 },
+      searchPosition: 'right',
     };
     expect(result.current.settings).toEqual(expectedAfterFirst);
     expect(JSON.parse(window.localStorage.getItem(EXTENSION_SETTINGS_STORAGE_KEY) ?? '{}')).toEqual(
@@ -56,6 +57,7 @@ describe('useExtensionSettings', () => {
     const expectedAfterSecond = {
       recentlyClosed: { enabled: false, limit: 12 },
       trendingContent: { enabled: true, limit: 25 },
+      searchPosition: 'right',
     };
     expect(result.current.settings).toEqual(expectedAfterSecond);
     expect(JSON.parse(window.localStorage.getItem(EXTENSION_SETTINGS_STORAGE_KEY) ?? '{}')).toEqual(
@@ -63,6 +65,20 @@ describe('useExtensionSettings', () => {
     );
     expect(syncSet).toHaveBeenLastCalledWith({
       [EXTENSION_SETTINGS_STORAGE_KEY]: expectedAfterSecond,
+    });
+
+    act(() => {
+      result.current.updateSearchPosition('left');
+    });
+
+    const expectedAfterThird = {
+      recentlyClosed: { enabled: false, limit: 12 },
+      trendingContent: { enabled: true, limit: 25 },
+      searchPosition: 'left',
+    };
+    expect(result.current.settings).toEqual(expectedAfterThird);
+    expect(syncSet).toHaveBeenLastCalledWith({
+      [EXTENSION_SETTINGS_STORAGE_KEY]: expectedAfterThird,
     });
 
     unmount();
@@ -83,11 +99,13 @@ describe('useExtensionSettings', () => {
     act(() => {
       result.current.updateRecentlyClosed({ limit: 8 });
       result.current.updateTrendingContent({ enabled: true });
+      result.current.updateSearchPosition('left');
     });
 
     expect(result.current.settings).toEqual({
       recentlyClosed: { enabled: true, limit: 8 },
       trendingContent: { enabled: true, limit: 10 },
+      searchPosition: 'left',
     });
   });
 
@@ -106,6 +124,7 @@ describe('useExtensionSettings', () => {
     expect(result.current.settings).toEqual({
       recentlyClosed: { enabled: false, limit: 1 },
       trendingContent: { enabled: true, limit: 15 },
+      searchPosition: 'right',
     });
   });
 
@@ -143,6 +162,7 @@ describe('useExtensionSettings', () => {
     expect(result.current.settings).toEqual({
       recentlyClosed: { enabled: false, limit: 7 },
       trendingContent: { enabled: true, limit: 14 },
+      searchPosition: 'right',
     });
 
     // Ignores changes from non-sync areas
@@ -175,6 +195,7 @@ describe('useExtensionSettings', () => {
     expect(result.current.settings).toEqual({
       recentlyClosed: { enabled: true, limit: 3 },
       trendingContent: { enabled: false, limit: 20 },
+      searchPosition: 'right',
     });
 
     // Applies window storage event updates
@@ -185,6 +206,7 @@ describe('useExtensionSettings', () => {
           newValue: JSON.stringify({
             recentlyClosed: { enabled: false, limit: 9 },
             trendingContent: { enabled: true, limit: 6 },
+            searchPosition: 'left',
           }),
         }),
       );
@@ -192,6 +214,7 @@ describe('useExtensionSettings', () => {
     expect(result.current.settings).toEqual({
       recentlyClosed: { enabled: false, limit: 9 },
       trendingContent: { enabled: true, limit: 6 },
+      searchPosition: 'left',
     });
   });
 

@@ -4,6 +4,7 @@ import {
   type DynamicCardConfig,
   EXTENSION_SETTINGS_STORAGE_KEY,
   type ExtensionSettings,
+  type SearchIconPosition,
   sanitizeExtensionSettings,
 } from '../helpers/extension-settings.ts';
 
@@ -38,6 +39,7 @@ export interface UseExtensionSettingsResult {
   settings: ExtensionSettings;
   updateRecentlyClosed: (patch: Partial<DynamicCardConfig>) => void;
   updateTrendingContent: (patch: Partial<DynamicCardConfig>) => void;
+  updateSearchPosition: (position: SearchIconPosition) => void;
 }
 
 export function useExtensionSettings(): UseExtensionSettingsResult {
@@ -100,6 +102,17 @@ export function useExtensionSettings(): UseExtensionSettingsResult {
     [persistSettings],
   );
 
+  const updateSearchPosition = useCallback(
+    (searchPosition: SearchIconPosition) => {
+      const current = settingsRef.current;
+      persistSettings({
+        ...current,
+        searchPosition,
+      });
+    },
+    [persistSettings],
+  );
+
   useEffect(() => {
     let isActive = true;
     const browser = getBrowserInstance();
@@ -149,5 +162,5 @@ export function useExtensionSettings(): UseExtensionSettingsResult {
     };
   }, [applyAndStore]);
 
-  return { settings, updateRecentlyClosed, updateTrendingContent };
+  return { settings, updateRecentlyClosed, updateTrendingContent, updateSearchPosition };
 }

@@ -16,7 +16,7 @@ describe('App What’s New integration', () => {
   });
 
   it('dismisses the top bar when clicking the announcement action and opens Settings', () => {
-    render(<App version="26.12.1" />);
+    render(<App version="26.12.2" />);
 
     expect(
       screen.getByRole('complementary', { name: /what's new in version 26\.12\.1/i }),
@@ -37,13 +37,13 @@ describe('App What’s New integration', () => {
       window.localStorage.setItem(WHATS_NEW_STORAGE_KEY, LATEST_WHATS_NEW.version);
     }
 
-    render(<App version="26.12.1" />);
+    render(<App version="26.12.2" />);
 
     expect(
       screen.queryByRole('complementary', { name: /what's new in version/i }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /what's new \(26\.12\.1/i }));
+    fireEvent.click(screen.getByRole('button', { name: /what's new \(26\.12\.2/i }));
     expect(screen.getByRole('dialog', { name: /what's new in version/i })).toBeVisible();
     expect(screen.getByText('v26.12.1')).toBeVisible();
     expect(screen.getByText('v26.12.0')).toBeVisible();
@@ -219,7 +219,7 @@ describe('App What’s New integration', () => {
     expect(screen.getByRole('link', { name: 'Old Spec' })).toBeInTheDocument();
   });
 
-  it('supports per-space custom themes with inheritance from Main and one-click reset', async () => {
+  it('supports per-space custom themes with inheritance from Main and moves Split View into Settings', async () => {
     if (LATEST_WHATS_NEW) {
       window.localStorage.setItem(WHATS_NEW_STORAGE_KEY, LATEST_WHATS_NEW.version);
     }
@@ -268,24 +268,33 @@ describe('App What’s New integration', () => {
       },
     } as unknown as typeof chrome);
 
-    render(<App version="26.12.1" />);
+    render(<App version="26.12.2" />);
 
     expect(await screen.findByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
     expect(document.documentElement.dataset.theme).toBe('glovo');
+    // Split View is no longer a standalone footer button
+    expect(screen.queryByRole('button', { name: /split view settings/i })).not.toBeInTheDocument();
 
     // Switch to Archive and verify it inherits Main's glovo theme
     fireEvent.click(screen.getByRole('tab', { name: 'Archive' }));
     expect(document.documentElement.dataset.theme).toBe('glovo');
 
-    // Open Settings on Archive and assign Nord override
+    // Open Settings on Archive and assign Nord override (no Default/Use default controls)
     fireEvent.click(screen.getByRole('button', { name: /settings \(theme: glovo,/i }));
     expect(screen.getByText('Colors · Archive')).toBeVisible();
-    expect(screen.getByText('Using default')).toBeVisible();
+    expect(screen.queryByText('Using default')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /use default/i })).not.toBeInTheDocument();
+
+    // Split View is now a tab inside Settings
+    const splitViewTab = screen.getByRole('tab', { name: 'Split View' });
+    expect(splitViewTab).toBeVisible();
+    fireEvent.click(splitViewTab);
+    expect(screen.getByText(/requires chrome 155 or later/i)).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
 
     fireEvent.click(screen.getByRole('radio', { name: 'Nord' }));
     expect(document.documentElement.dataset.theme).toBe('nord');
     expect(screen.getByRole('button', { name: /settings \(theme: nord,/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Use default theme for Archive' })).toBeVisible();
 
     // Switch back to Main: theme reverts to glovo
     fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
@@ -293,24 +302,17 @@ describe('App What’s New integration', () => {
     expect(document.documentElement.dataset.theme).toBe('glovo');
     expect(screen.getByRole('button', { name: /settings \(theme: glovo,/i })).toBeInTheDocument();
 
-    // Update Main default theme to Orchid
+    // Update Main default theme to Red Light
     fireEvent.click(screen.getByRole('button', { name: /settings \(theme: glovo,/i }));
     expect(screen.getByText('Colors')).toBeVisible();
-    expect(screen.getByText('Default')).toBeVisible();
-    fireEvent.click(screen.getByRole('radio', { name: 'Orchid' }));
-    expect(document.documentElement.dataset.theme).toBe('orchid');
+    expect(screen.queryByText('Default')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Red Light' }));
+    expect(document.documentElement.dataset.theme).toBe('red-light');
 
-    // Switch back to Archive: keeps Nord override until reset
+    // Switch back to Archive: keeps Nord override
     fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Archive' }));
     expect(document.documentElement.dataset.theme).toBe('nord');
-
-    // Reset Archive back to default: immediately inherits Main's Orchid
-    fireEvent.click(screen.getByRole('button', { name: /settings \(theme: nord,/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Use default theme for Archive' }));
-    expect(document.documentElement.dataset.theme).toBe('orchid');
-    expect(screen.getByText('Using default')).toBeVisible();
-    expect(screen.getByRole('button', { name: /settings \(theme: orchid,/i })).toBeInTheDocument();
   });
 
   it('configures Recently Closed live from Settings Cards tab and resets Open Settings to Appearance', async () => {
@@ -420,9 +422,16 @@ describe('App What’s New integration', () => {
     const permissionsRemove = vi.fn().mockResolvedValue(true);
     const historySearch = vi.fn().mockResolvedValue([
       {
+        id: 'h0',
+        url: 'https://mail.google.com/mail/u/0/#inbox', // Key Link -> must be excluded from Trending
+        title: 'Inbox (12) - Gmail',
+        visitCount: 99,
+        lastVisitTime: now - 1000,
+      },
+      {
         id: 'h1',
-        url: 'https://roadmap.example.com', // Also bookmarked — must still appear in Trending
-        title: 'Roadmap - Work',
+        url: 'https://roadmap.example.com', // Also bookmarked in Daily Work -> uses bookmark title
+        title: 'Q4 Roadmap Document - Work Portal',
         visitCount: 20,
         lastVisitTime: now - dayMs,
       },
@@ -553,6 +562,9 @@ describe('App What’s New integration', () => {
       'https://docs.example.com/rfc',
       'https://news.example.com',
     ]);
+    // Bookmarked link uses the bookmark title ('Roadmap') instead of page title ('Q4 Roadmap Document')
+    expect(trendingLinks[0]).toHaveTextContent('Roadmap');
+    expect(trendingLinks[0]).not.toHaveTextContent('Q4 Roadmap Document');
     expect(
       trendingLinks.map((link) => link.querySelector('[data-item-badge="true"]')?.textContent),
     ).toEqual(['3', '2', '1']);

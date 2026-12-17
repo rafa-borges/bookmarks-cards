@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { UseSplitViewResult } from '../hooks/useSplitView.ts';
-import type { BookmarkCard } from '../types/BookmarkCards.ts';
-import { SplitViewPopover } from './SplitViewPopover.tsx';
+import type { UseSplitViewResult } from '../../hooks/useSplitView.ts';
+import type { BookmarkCard } from '../../types/BookmarkCards.ts';
+import { SplitViewSection } from './SplitViewSection.tsx';
 
 function createMockState(overrides: Partial<UseSplitViewResult> = {}): UseSplitViewResult {
   return {
@@ -19,23 +19,18 @@ function createMockState(overrides: Partial<UseSplitViewResult> = {}): UseSplitV
   };
 }
 
-describe('SplitViewPopover', () => {
-  it('opens the popover, toggles auto-unsplit below 1600px, and closes on Escape', () => {
+describe('SplitViewSection', () => {
+  it('toggles auto-unsplit below 1600px', () => {
     const state = createMockState();
-    render(<SplitViewPopover splitViewState={state} />);
+    render(<SplitViewSection splitViewState={state} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /split view settings/i }));
-    expect(screen.getByRole('dialog', { name: 'Split View settings' })).toBeVisible();
     expect(screen.queryByText(/this window/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('switch', { name: /auto-unsplit below 1600 px/i }));
     expect(state.setEnabled).toHaveBeenCalledWith(true);
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Split View settings' })).not.toBeInTheDocument();
   });
 
-  it('renders paused pairs with bookmark icons, short titles, and per-pair restore/dismiss', () => {
+  it('renders paused pairs with bookmark icons, short titles (including canonicalized Workday links), and per-pair restore/dismiss', () => {
     const bookmarkCards: BookmarkCard[] = [
       {
         id: 'key',
@@ -50,9 +45,9 @@ describe('SplitViewPopover', () => {
           },
           {
             id: 'b2',
-            name: 'Calendar',
-            url: 'https://calendar.google.com/calendar/u/0/r',
-            icon: 'chrome-extension://id/_favicon/?pageUrl=calendar',
+            name: 'Workday',
+            url: 'https://www.myworkday.com/deliveryhero/d/home.htmld',
+            icon: 'chrome-extension://id/_favicon/?pageUrl=workday',
           },
         ],
       },
@@ -67,9 +62,9 @@ describe('SplitViewPopover', () => {
           leftTabId: 10,
           rightTabId: 11,
           leftTitle: 'Inbox (1) - user@example.com - Mail',
-          rightTitle: 'Delivery Hero SE – Calendar - Week of 1 February 2027',
+          rightTitle: 'Request Time Off - Workday',
           leftUrl: 'https://mail.google.com/mail/u/0/#inbox',
-          rightUrl: 'https://calendar.google.com/calendar/u/0/r/week/2027/2/4',
+          rightUrl: 'https://wd3.myworkday.com/deliveryhero/d/task/1422$3512.htmld',
           pausedAt: Date.now(),
         },
         {
@@ -84,22 +79,19 @@ describe('SplitViewPopover', () => {
       ],
     });
 
-    render(<SplitViewPopover splitViewState={state} bookmarkCards={bookmarkCards} />);
-    const trigger = screen.getByRole('button', { name: /2 paused/i });
-    expect(trigger).toHaveTextContent('2');
+    render(<SplitViewSection splitViewState={state} bookmarkCards={bookmarkCards} />);
 
-    fireEvent.click(trigger);
     expect(screen.getByText(/paused pairs \(2\)/i)).toBeVisible();
     expect(screen.queryByRole('button', { name: /restore all/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /clear/i })).not.toBeInTheDocument();
 
     // Bookmark-matched pair uses bookmark names and icons
     expect(screen.getByText('Gmail')).toBeVisible();
-    expect(screen.getByText('Calendar')).toBeVisible();
+    expect(screen.getByText('Workday')).toBeVisible();
     const icons = document.querySelectorAll('img');
     expect(icons).toHaveLength(2);
     expect(icons[0]).toHaveAttribute('src', 'chrome-extension://id/_favicon/?pageUrl=gmail');
-    expect(icons[1]).toHaveAttribute('src', 'chrome-extension://id/_favicon/?pageUrl=calendar');
+    expect(icons[1]).toHaveAttribute('src', 'chrome-extension://id/_favicon/?pageUrl=workday');
 
     // Non-bookmarked long titles collapse to 2 words
     expect(screen.getByText('2027 Mobile')).toBeVisible();
@@ -112,17 +104,14 @@ describe('SplitViewPopover', () => {
     }
     expect(state.restorePair).toHaveBeenCalledWith('10:11');
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /dismiss paused pair gmail and calendar/i }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /dismiss paused pair gmail and workday/i }));
     expect(state.dismissPair).toHaveBeenCalledWith('10:11');
   });
 
   it('shows a Chrome 155+ notice when the Split View API is unavailable', () => {
     const state = createMockState({ isSupported: false });
-    render(<SplitViewPopover splitViewState={state} />);
+    render(<SplitViewSection splitViewState={state} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /split view settings/i }));
     expect(screen.getByText(/requires chrome 155 or later/i)).toBeVisible();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });

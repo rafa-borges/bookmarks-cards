@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import type { BookmarkCard } from '../types/BookmarkCards.ts';
+import { buildBookmarkLookup } from './bookmark-match.ts';
 import { sessionsToCards } from './sessions-to-cards.ts';
 
 function makeTabSessions(count: number): chrome.sessions.Session[] {
@@ -89,5 +91,60 @@ describe('sessionsToCards', () => {
     expect(await sessionsToCards(getRecentlyClosed, 0)).toBeNull();
     expect(await sessionsToCards(getRecentlyClosed, -3)).toBeNull();
     expect(getRecentlyClosed).not.toHaveBeenCalled();
+  });
+
+  it('uses the bookmarked title and icon when a recently closed tab matches a bookmarked link', async () => {
+    const bookmarkCards: BookmarkCard[] = [
+      {
+        id: 'hr',
+        name: 'HR',
+        isNested: false,
+        items: [
+          {
+            id: 'b1',
+            name: 'Workday',
+            url: 'https://www.myworkday.com/deliveryhero/d/home.htmld',
+            icon: 'chrome-extension://id/_favicon/?pageUrl=workday',
+          },
+        ],
+      },
+    ];
+    const bookmarkLookup = buildBookmarkLookup(bookmarkCards);
+
+    const sessions: chrome.sessions.Session[] = [
+      {
+        lastModified: 2,
+        tab: {
+          sessionId: 'wd-1',
+          title: 'Request Time Off - Workday',
+          url: 'https://wd3.myworkday.com/deliveryhero/d/task/1422$3512.htmld',
+        } as chrome.tabs.Tab,
+      },
+      {
+        lastModified: 1,
+        tab: {
+          sessionId: 'other-1',
+          title: 'Release Notes - Docs',
+          url: 'https://docs.example.com/releases',
+        } as chrome.tabs.Tab,
+      },
+    ];
+
+    const card = await sessionsToCards(async () => sessions, 5, bookmarkLookup);
+
+    expect(card?.items).toEqual([
+      {
+        id: 'wd-1',
+        name: 'Workday',
+        url: 'https://wd3.myworkday.com/deliveryhero/d/task/1422$3512.htmld',
+        icon: 'chrome-extension://id/_favicon/?pageUrl=workday',
+      },
+      {
+        id: 'other-1',
+        name: 'Release Notes',
+        url: 'https://docs.example.com/releases',
+        icon: expect.stringContaining('docs.example.com'),
+      },
+    ]);
   });
 });

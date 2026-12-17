@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import type { SearchIconPosition } from '../helpers/extension-settings.ts';
 import { FONTS, type FontId } from '../themes/fonts.ts';
 import { THEMES, type ThemeId } from '../themes/themes.ts';
 import { AppearanceSection, ThemeSwatches } from './settings/AppearanceSection.tsx';
@@ -6,6 +7,7 @@ import { AppearanceSection, ThemeSwatches } from './settings/AppearanceSection.t
 export interface SettingsSectionTab {
   readonly id: string;
   readonly label: string;
+  readonly badge?: number;
   readonly content: ReactNode;
 }
 
@@ -14,11 +16,10 @@ export interface SettingsPanelProps {
   onSelectTheme: (themeId: ThemeId) => void;
   currentFont: FontId;
   onSelectFont: (fontId: FontId) => void;
+  searchPosition?: SearchIconPosition;
+  onSelectSearchPosition?: (position: SearchIconPosition) => void;
   activeSpaceName?: string;
   isSecondarySpace?: boolean;
-  isSpaceThemeOverride?: boolean;
-  onResetSpaceTheme?: () => void;
-  hasSecondarySpaces?: boolean;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   sections?: readonly SettingsSectionTab[];
@@ -33,11 +34,10 @@ export function SettingsPanel({
   onSelectTheme,
   currentFont,
   onSelectFont,
+  searchPosition,
+  onSelectSearchPosition,
   activeSpaceName,
   isSecondarySpace,
-  isSpaceThemeOverride,
-  onResetSpaceTheme,
-  hasSecondarySpaces,
   isOpen: controlledIsOpen,
   onOpenChange,
   sections,
@@ -82,11 +82,10 @@ export function SettingsPanel({
         onSelectTheme={onSelectTheme}
         currentFont={currentFont}
         onSelectFont={onSelectFont}
+        searchPosition={searchPosition}
+        onSelectSearchPosition={onSelectSearchPosition}
         activeSpaceName={activeSpaceName}
         isSecondarySpace={isSecondarySpace}
-        isSpaceThemeOverride={isSpaceThemeOverride}
-        onResetSpaceTheme={onResetSpaceTheme}
-        hasSecondarySpaces={hasSecondarySpaces}
       />
     ),
   };
@@ -146,7 +145,7 @@ export function SettingsPanel({
         <div
           role="dialog"
           aria-label="Extension settings"
-          className="absolute bottom-full left-0 z-50 mb-[6px] w-[300px] rounded-[6px] border-2 border-accent bg-card-bg p-[10px] text-card-text shadow-lg"
+          className="absolute bottom-full left-0 z-50 mb-[6px] w-[320px] rounded-[6px] border-2 border-accent bg-card-bg p-[10px] text-card-text shadow-lg"
         >
           <div className="mb-[8px] flex items-center justify-between gap-[6px]">
             <span className="text-[9px] font-semibold tracking-wider text-text-muted uppercase">
@@ -179,13 +178,18 @@ export function SettingsPanel({
                     aria-selected={isSelected}
                     aria-controls={`settings-panel-${section.id}`}
                     onClick={() => setActiveSectionId(section.id)}
-                    className={`flex-1 cursor-pointer rounded-[4px] border-0 px-[8px] py-[3px] font-heading text-[10px] leading-[14px] font-semibold transition-colors ${
+                    className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-[4px] rounded-[4px] border-0 px-[6px] py-[3px] font-heading text-[10px] leading-[14px] font-semibold whitespace-nowrap transition-colors ${
                       isSelected
                         ? 'bg-header-bg text-header-text'
                         : 'bg-transparent text-text-muted hover:bg-item-hover-bg hover:text-item-hover-text'
                     }`}
                   >
-                    {section.label}
+                    <span>{section.label}</span>
+                    {section.badge !== undefined && section.badge > 0 && (
+                      <span className="rounded-full bg-accent px-[4px] text-[9px] leading-[13px] font-semibold text-white">
+                        {section.badge}
+                      </span>
+                    )}
                   </button>
                 );
               })}

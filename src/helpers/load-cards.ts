@@ -1,5 +1,6 @@
 import sampleCards from '../data/sample-cards.ts';
 import type { BookmarkCard, BookmarkSpace } from '../types/BookmarkCards.ts';
+import { buildBookmarkLookup } from './bookmark-match.ts';
 import { bookmarksToSpaces, MAIN_SPACE_ID, MAIN_SPACE_NAME } from './bookmarks-to-cards.ts';
 import { getBrowserInstance } from './browser-instance.ts';
 import {
@@ -34,9 +35,11 @@ export async function loadBookmarkSpaces(
 
   if (mainSpace && recentlyClosed.enabled && browser.sessions?.getRecentlyClosed) {
     try {
+      const bookmarkLookup = buildBookmarkLookup(spaces.flatMap((space) => space.cards));
       const recentlyClosedCard = await sessionsToCards(
         () => browser.sessions.getRecentlyClosed({ maxResults: MAX_DYNAMIC_CARD_ITEMS }),
         recentlyClosed.limit,
+        bookmarkLookup,
       );
       if (recentlyClosedCard) {
         spaces[0] = {

@@ -20,6 +20,22 @@ function createProps(overrides: Partial<CardsSectionProps> = {}): CardsSectionPr
 }
 
 describe('CardsSection', () => {
+  it('places Trending Content first and Recently Closed second', () => {
+    render(<CardsSection {...createProps()} />);
+
+    const trendingSection = screen.getByRole('region', {
+      name: 'Trending Content card settings',
+    });
+    const recentlyClosedSection = screen.getByRole('region', {
+      name: 'Recently Closed card settings',
+    });
+
+    expect(
+      trendingSection.compareDocumentPosition(recentlyClosedSection) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('renders Recently Closed controls with toggle and item count stepper', () => {
     render(<CardsSection {...createProps()} />);
 

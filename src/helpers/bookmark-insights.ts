@@ -1,4 +1,5 @@
 import { type BookmarkCard, getFaviconUrl } from '../types/BookmarkCards.ts';
+import { buildNormalizedUrlSet } from './bookmark-match.ts';
 import { cardItemTitle } from './card-item-title.ts';
 import { getDomain, isNoiseUrl, normalizeUrl } from './url-normalize.ts';
 
@@ -126,15 +127,7 @@ export function analyzeBookmarkInsights({
   const existingBookmarkCards = (allBookmarkedCards ?? cards).filter((card) => !card.isVirtual);
 
   // 1. Index all existing bookmarked normalized URLs (across Main and all Spaces)
-  const bookmarkedNormalized = new Set<string>();
-  for (const card of existingBookmarkCards) {
-    for (const item of card.items) {
-      const normalized = normalizeUrl(item.url);
-      if (normalized) {
-        bookmarkedNormalized.add(normalized);
-      }
-    }
-  }
+  const bookmarkedNormalized = buildNormalizedUrlSet(existingBookmarkCards);
 
   // 2. Aggregate history by normalized URL and track visited origin/path pairs
   const historyByNormalized = new Map<string, AggregatedHistoryEntry>();
