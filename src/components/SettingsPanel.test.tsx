@@ -135,16 +135,56 @@ describe('SettingsPanel', () => {
 
     expect(appearanceTab).toHaveAttribute('aria-selected', 'true');
     expect(cardsTab).toHaveAttribute('aria-selected', 'false');
+
+    const tabpanels = screen.getAllByRole('tabpanel', { hidden: true });
+    expect(tabpanels).toHaveLength(2);
+    const appearancePanel = tabpanels[0];
+    const cardsPanel = tabpanels[1];
+    expect(appearancePanel).toHaveAttribute('id', 'settings-panel-appearance');
+    expect(cardsPanel).toHaveAttribute('id', 'settings-panel-cards');
+    expect(screen.getByRole('tabpanel', { name: 'Appearance' })).toBe(appearancePanel);
+
+    expect(appearancePanel?.parentElement).toHaveClass('grid');
+    expect(appearancePanel).toHaveClass('col-start-1', 'row-start-1', 'visible');
+    expect(appearancePanel).toBeVisible();
+    expect(appearancePanel).not.toHaveAttribute('aria-hidden', 'true');
+    expect(appearancePanel).not.toHaveAttribute('inert');
     expect(screen.getByRole('radio', { name: 'Glovo' })).toBeVisible();
-    expect(screen.queryByText('Dynamic cards controls')).not.toBeInTheDocument();
+
+    expect(cardsPanel).toHaveClass(
+      'col-start-1',
+      'row-start-1',
+      'invisible',
+      'pointer-events-none',
+      'select-none',
+    );
+    expect(cardsPanel).not.toBeVisible();
+    expect(cardsPanel).toHaveAttribute('aria-hidden', 'true');
+    expect(cardsPanel).toHaveAttribute('inert');
 
     fireEvent.click(cardsTab);
 
     expect(onActiveSectionChange).toHaveBeenCalledWith('cards');
     expect(cardsTab).toHaveAttribute('aria-selected', 'true');
     expect(appearanceTab).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tabpanel', { name: 'Cards' })).toBe(cardsPanel);
+
+    expect(cardsPanel).toHaveClass('col-start-1', 'row-start-1', 'visible');
+    expect(cardsPanel).toBeVisible();
+    expect(cardsPanel).not.toHaveAttribute('aria-hidden', 'true');
+    expect(cardsPanel).not.toHaveAttribute('inert');
     expect(screen.getByText('Dynamic cards controls')).toBeVisible();
-    expect(screen.queryByRole('radio', { name: 'Glovo' })).not.toBeInTheDocument();
+
+    expect(appearancePanel).toHaveClass(
+      'col-start-1',
+      'row-start-1',
+      'invisible',
+      'pointer-events-none',
+      'select-none',
+    );
+    expect(appearancePanel).not.toBeVisible();
+    expect(appearancePanel).toHaveAttribute('aria-hidden', 'true');
+    expect(appearancePanel).toHaveAttribute('inert');
   });
 
   it('shows space-aware Colors header states for Main, inherited secondary space, and overridden secondary space', () => {

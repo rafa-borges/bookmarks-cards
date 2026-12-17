@@ -107,8 +107,8 @@ export function useBookmarkInsights(
     return new Set(isStringArray(stored) ? stored : []);
   });
   const [dimUnusedOnCards, setDimUnusedState] = useState<boolean>(() => {
-    const stored = readLocalJson<unknown>(INSIGHTS_DIM_KEY, true);
-    return typeof stored === 'boolean' ? stored : true;
+    const stored = readLocalJson<unknown>(INSIGHTS_DIM_KEY, false);
+    return typeof stored === 'boolean' ? stored : false;
   });
   const [lastRemoved, setLastRemoved] = useState<RemovedBookmarkUndo | null>(null);
   const loadRequestIdRef = useRef(0);

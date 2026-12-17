@@ -28,6 +28,20 @@ export const WHATS_NEW_STORAGE_KEY = 'bookmarks-cards-last-seen-version';
  */
 export const RECENT_WHATS_NEW: readonly WhatsNewRelease[] = [
   {
+    version: '26.12.1',
+    summary:
+      'Quick Search, per-space themes & dynamic cards — find bookmarks faster and tailor each Space.',
+    highlights: [
+      'Quick Bookmark Search in the top-right header (/ or ⌘K / Ctrl+K) across all Spaces & cards.',
+      'Unified Settings panel with per-space custom themes (Colors · <Space>) and one-click reset.',
+      'Configurable dynamic cards: toggle & size Recently Closed and opt in to 10-day rolling Trending Content (100% local).',
+    ],
+    action: {
+      type: 'open-theme-picker',
+      label: 'Open Settings',
+    },
+  },
+  {
     version: '26.12.0',
     summary:
       'Spaces & Auto Split View — organize workspaces with [Folder] names and auto-unsplit tabs on small screens.',
@@ -40,27 +54,6 @@ export const RECENT_WHATS_NEW: readonly WhatsNewRelease[] = [
       type: 'external-link',
       label: 'How it works',
       url: 'https://github.com/rafa-borges/bookmarks-cards/blob/master/docs/getting-started.md',
-    },
-  },
-  {
-    version: '3.3.0',
-    summary: 'Bookmark Insights — spot frequent links to save and unused bookmarks to clean up.',
-    highlights: [
-      'Suggests frequent links to bookmark and flags bookmarks unused for 90 days.',
-      'Optional local-only history access, with subtle dimming on stale links.',
-    ],
-    action: {
-      type: 'open-insights',
-      label: 'Open Insights',
-    },
-  },
-  {
-    version: '3.2.1',
-    summary: 'Themes & custom fonts — personalize colors and typography from the footer.',
-    highlights: ['8 color themes and 4 font styles, synced automatically across Chrome.'],
-    action: {
-      type: 'open-theme-picker',
-      label: 'Try themes',
     },
   },
 ];

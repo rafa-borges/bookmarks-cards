@@ -297,10 +297,15 @@ describe('BookmarkSearch', () => {
     expect(links[1]).toHaveAttribute('data-open-tab', 'true');
     expect(links[1]?.querySelector('[data-open-tab-indicator="true"]')).toBeInTheDocument();
 
-    // ArrowDown moves active highlight to index 1
+    // ArrowDown moves active highlight cleanly off index 0 onto index 1 (only one active row, no CSS hover dual-highlight)
     fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(document.querySelectorAll('[data-active="true"]')).toHaveLength(1);
     expect(links[0]).not.toHaveAttribute('data-active');
+    expect(links[0]).toHaveClass('bg-card-bg');
+    expect(links[0]).not.toHaveClass('bg-item-hover-bg');
+    expect(links[0]).not.toHaveClass('hover:bg-item-hover-bg');
     expect(links[1]).toHaveAttribute('data-active', 'true');
+    expect(links[1]).toHaveClass('bg-item-hover-bg');
 
     // Query change resets active highlight back to index 0
     fireEvent.change(input, { target: { value: 'road' } });
@@ -336,6 +341,72 @@ describe('BookmarkSearch', () => {
     fireEvent.change(input3, { target: { value: 'roadmap' } });
     fireEvent.keyDown(input3, { key: 'Enter' });
     expect(tabsUpdate).toHaveBeenCalledWith({ url: 'https://roadmap.example.com' });
+  });
+
+  it('syncs active highlight on result focus (Tab navigation) and supports Arrow keys on focused result links', () => {
+    render(<BookmarkSearch spaces={fixtureSpaces} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'roadmap' } });
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAttribute('data-active', 'true');
+    expect(links[1]).not.toHaveAttribute('data-active');
+
+    // Focusing index 1 (simulating Tab) moves active highlight off index 0 onto index 1
+    fireEvent.focus(links[1] as HTMLElement);
+    expect(document.querySelectorAll('[data-active="true"]')).toHaveLength(1);
+    expect(links[0]).not.toHaveAttribute('data-active');
+    expect(links[0]).toHaveClass('bg-card-bg');
+    expect(links[0]).not.toHaveClass('hover:bg-item-hover-bg');
+    expect(links[1]).toHaveAttribute('data-active', 'true');
+    expect(links[1]).toHaveClass('bg-item-hover-bg');
+
+    // ArrowUp on focused result moves both active highlight and focus to index 0
+    fireEvent.keyDown(links[1] as HTMLElement, { key: 'ArrowUp' });
+    expect(links[0]).toHaveAttribute('data-active', 'true');
+    expect(links[1]).not.toHaveAttribute('data-active');
+    expect(links[0]).toHaveFocus();
+
+    // ArrowDown on focused result moves both active highlight and focus back to index 1
+    fireEvent.keyDown(links[0] as HTMLElement, { key: 'ArrowDown' });
+    expect(links[1]).toHaveAttribute('data-active', 'true');
+    expect(links[0]).not.toHaveAttribute('data-active');
+    expect(links[1]).toHaveFocus();
+  });
+
+  it('updates active highlight on actual pointer movement while ignoring stationary mouse coordinates', () => {
+    render(<BookmarkSearch spaces={fixtureSpaces} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: 'roadmap' } });
+
+    const links = screen.getAllByRole('link');
+    expect(links[0]).toHaveAttribute('data-active', 'true');
+    expect(links[1]).not.toHaveAttribute('data-active');
+
+    // Moving the pointer over row 1 highlights row 1 and un-highlights row 0
+    fireEvent.mouseMove(links[1] as HTMLElement, { clientX: 40, clientY: 120 });
+    expect(document.querySelectorAll('[data-active="true"]')).toHaveLength(1);
+    expect(links[0]).not.toHaveAttribute('data-active');
+    expect(links[1]).toHaveAttribute('data-active', 'true');
+
+    // Keyboard ArrowUp moves highlight back to row 0
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(links[0]).toHaveAttribute('data-active', 'true');
+    expect(links[1]).not.toHaveAttribute('data-active');
+
+    // Stationary pointer at identical coordinates must NOT snap activeIndex back to row 1
+    fireEvent.mouseMove(links[1] as HTMLElement, { clientX: 40, clientY: 120 });
+    expect(links[0]).toHaveAttribute('data-active', 'true');
+    expect(links[1]).not.toHaveAttribute('data-active');
+
+    // Actual pointer movement to new coordinates updates activeIndex to row 1
+    fireEvent.mouseMove(links[1] as HTMLElement, { clientX: 44, clientY: 124 });
+    expect(links[0]).not.toHaveAttribute('data-active');
+    expect(links[1]).toHaveAttribute('data-active', 'true');
   });
 
   it('switches to an open tab on plain click while preserving Cmd/Ctrl+click for native new tab', () => {

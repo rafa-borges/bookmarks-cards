@@ -15,44 +15,42 @@ describe('App What’s New integration', () => {
     vi.restoreAllMocks();
   });
 
-  it('dismisses the top bar when clicking the announcement action and opens Insights from the footer popover', () => {
-    render(<App version="26.12.0" />);
+  it('dismisses the top bar when clicking the announcement action and opens Settings', () => {
+    render(<App version="26.12.1" />);
 
     expect(
-      screen.getByRole('complementary', { name: /what's new in version 26\.12\.0/i }),
+      screen.getByRole('complementary', { name: /what's new in version 26\.12\.1/i }),
     ).toBeVisible();
-    expect(screen.queryByRole('dialog', { name: 'Bookmark Insights' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Extension settings' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('link', { name: 'How it works' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
 
     expect(
       screen.queryByRole('complementary', { name: /what's new in version/i }),
     ).not.toBeInTheDocument();
     expect(window.localStorage.getItem(WHATS_NEW_STORAGE_KEY)).toBe(LATEST_WHATS_NEW?.version);
-
-    fireEvent.click(screen.getByRole('button', { name: /what's new \(26\.12\.0/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open Insights' }));
-    expect(screen.getByRole('dialog', { name: 'Bookmark Insights' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Extension settings' })).toBeVisible();
   });
 
-  it('allows reopening recent release highlights from the footer version and launching Try themes', () => {
+  it('allows reopening recent release highlights from the footer version and launching Open Settings', () => {
     if (LATEST_WHATS_NEW) {
       window.localStorage.setItem(WHATS_NEW_STORAGE_KEY, LATEST_WHATS_NEW.version);
     }
 
-    render(<App version="26.12.0" />);
+    render(<App version="26.12.1" />);
 
     expect(
       screen.queryByRole('complementary', { name: /what's new in version/i }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /what's new \(26\.12\.0/i }));
+    fireEvent.click(screen.getByRole('button', { name: /what's new \(26\.12\.1/i }));
     expect(screen.getByRole('dialog', { name: /what's new in version/i })).toBeVisible();
+    expect(screen.getByText('v26.12.1')).toBeVisible();
     expect(screen.getByText('v26.12.0')).toBeVisible();
-    expect(screen.getByText('v3.3.0')).toBeVisible();
-    expect(screen.getByText('v3.2.1')).toBeVisible();
+    expect(screen.queryByText('v3.3.0')).not.toBeInTheDocument();
+    expect(screen.queryByText('v3.2.1')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Try themes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
 
     expect(
       screen.queryByRole('dialog', { name: /what's new in version/i }),
@@ -110,7 +108,7 @@ describe('App What’s New integration', () => {
       },
     } as unknown as typeof chrome);
 
-    render(<App version="26.12.0" />);
+    render(<App version="26.12.1" />);
 
     expect(await screen.findByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Gmail' })).toBeInTheDocument();
@@ -190,7 +188,7 @@ describe('App What’s New integration', () => {
       },
     } as unknown as typeof chrome);
 
-    render(<App version="26.12.0" />);
+    render(<App version="26.12.1" />);
 
     expect(await screen.findByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
@@ -270,7 +268,7 @@ describe('App What’s New integration', () => {
       },
     } as unknown as typeof chrome);
 
-    render(<App version="26.12.0" />);
+    render(<App version="26.12.1" />);
 
     expect(await screen.findByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
     expect(document.documentElement.dataset.theme).toBe('glovo');
@@ -315,7 +313,7 @@ describe('App What’s New integration', () => {
     expect(screen.getByRole('button', { name: /settings \(theme: orchid,/i })).toBeInTheDocument();
   });
 
-  it('configures Recently Closed live from Settings Cards tab and resets Try themes to Appearance', async () => {
+  it('configures Recently Closed live from Settings Cards tab and resets Open Settings to Appearance', async () => {
     if (LATEST_WHATS_NEW) {
       window.localStorage.setItem(WHATS_NEW_STORAGE_KEY, LATEST_WHATS_NEW.version);
     }
@@ -371,7 +369,7 @@ describe('App What’s New integration', () => {
       },
     } as unknown as typeof chrome);
 
-    render(<App version="26.12.0" />);
+    render(<App version="26.12.1" />);
 
     // Default limit is 5
     expect(await screen.findByRole('link', { name: 'Closed Tab 5' })).toBeInTheDocument();
@@ -400,10 +398,10 @@ describe('App What’s New integration', () => {
     });
     expect(screen.getByRole('button', { name: 'Increase Recently Closed items' })).toBeDisabled();
 
-    // Close Settings while on Cards tab, then launch Try themes from What's New
+    // Close Settings while on Cards tab, then launch Open Settings from What's New
     fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
-    fireEvent.click(screen.getByRole('button', { name: /what's new \(26\.12\.0/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Try themes' }));
+    fireEvent.click(screen.getByRole('button', { name: /what's new \(26\.12\.1/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
 
     expect(screen.getByRole('tab', { name: 'Appearance' })).toHaveAttribute(
       'aria-selected',
@@ -523,7 +521,7 @@ describe('App What’s New integration', () => {
       },
     } as unknown as typeof chrome);
 
-    render(<App version="26.12.0" />);
+    render(<App version="26.12.1" />);
 
     expect(await screen.findByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
     // Disabled by default: Trending Content does not render and history is not queried
@@ -538,6 +536,8 @@ describe('App What’s New integration', () => {
     expect(permissionsRequest).toHaveBeenCalledWith({ permissions: ['history'] });
 
     const trendingHeader = await screen.findByRole('button', { name: 'Trending Content' });
+    // Granting history permission for Trending Content must NOT automatically dim unused bookmarks
+    expect(screen.getByRole('link', { name: 'Gmail' })).not.toHaveAttribute('data-unused');
     const workHeader = screen.getByRole('button', { name: 'Daily Work' });
     // Trending Content must appear BEFORE the first bookmark folder card
     expect(

@@ -111,12 +111,14 @@ export function BookmarkSearch({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultRefs = useRef<Array<HTMLAnchorElement | null>>([]);
+  const lastPointerPositionRef = useRef<{ x: number; y: number } | null>(null);
 
   const setIsOpen = useCallback(
     (nextOpen: boolean) => {
       if (!nextOpen) {
         setQuery('');
         setActiveIndex(0);
+        lastPointerPositionRef.current = null;
       }
       if (controlledIsOpen === undefined) {
         setUncontrolledIsOpen(nextOpen);
@@ -152,6 +154,7 @@ export function BookmarkSearch({
     } else {
       setQuery('');
       setActiveIndex(0);
+      lastPointerPositionRef.current = null;
     }
   }, [isOpen]);
 
@@ -261,7 +264,7 @@ export function BookmarkSearch({
     if (event.key === 'ArrowDown') {
       if (results.length > 0) {
         event.preventDefault();
-        setActiveIndex((prev) => (prev + 1) % results.length);
+        setActiveIndex((prev) => (Math.min(prev, results.length - 1) + 1) % results.length);
       }
       return;
     }
@@ -269,7 +272,9 @@ export function BookmarkSearch({
     if (event.key === 'ArrowUp') {
       if (results.length > 0) {
         event.preventDefault();
-        setActiveIndex((prev) => (prev - 1 + results.length) % results.length);
+        setActiveIndex(
+          (prev) => (Math.min(prev, results.length - 1) - 1 + results.length) % results.length,
+        );
       }
       return;
     }
@@ -281,6 +286,36 @@ export function BookmarkSearch({
         activateResult(activeResult, event.metaKey || event.ctrlKey);
       }
     }
+  };
+
+  const handleResultKeyDown = (event: ReactKeyboardEvent<HTMLAnchorElement>, index: number) => {
+    if (results.length === 0) {
+      return;
+    }
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      const nextIndex = (index + 1) % results.length;
+      setActiveIndex(nextIndex);
+      resultRefs.current[nextIndex]?.focus();
+      return;
+    }
+
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      const prevIndex = (index - 1 + results.length) % results.length;
+      setActiveIndex(prevIndex);
+      resultRefs.current[prevIndex]?.focus();
+    }
+  };
+
+  const handleResultMouseMove = (event: ReactMouseEvent<HTMLAnchorElement>, index: number) => {
+    const last = lastPointerPositionRef.current;
+    if (last && last.x === event.clientX && last.y === event.clientY) {
+      return;
+    }
+    lastPointerPositionRef.current = { x: event.clientX, y: event.clientY };
+    setActiveIndex(index);
   };
 
   const handleResultClick = (
@@ -389,12 +424,14 @@ export function BookmarkSearch({
                         title={openTab ? 'Already open — click to switch tab' : result.url}
                         data-active={isActive ? 'true' : undefined}
                         data-open-tab={openTab ? 'true' : undefined}
-                        onMouseEnter={() => setActiveIndex(index)}
+                        onFocus={() => setActiveIndex(index)}
+                        onKeyDown={(event) => handleResultKeyDown(event, index)}
+                        onMouseMove={(event) => handleResultMouseMove(event, index)}
                         onClick={(event) => handleResultClick(event, result, openTab)}
-                        className={`group flex items-center gap-[6px] rounded-[4px] px-[7px] py-[5px] no-underline transition-colors ${
+                        className={`flex items-center gap-[6px] rounded-[4px] px-[7px] py-[5px] no-underline transition-colors focus:outline-none ${
                           isActive
                             ? 'bg-item-hover-bg text-item-hover-text'
-                            : 'bg-card-bg text-card-text hover:bg-item-hover-bg hover:text-item-hover-text'
+                            : 'bg-card-bg text-card-text'
                         }`}
                       >
                         {result.icon && (
@@ -409,7 +446,7 @@ export function BookmarkSearch({
                           className={`max-w-[110px] shrink-0 truncate rounded-[3px] border px-[5px] py-[1px] text-[10px] leading-[14px] ${
                             isActive
                               ? 'border-current/25 text-item-hover-text'
-                              : 'border-card-border bg-page-bg text-text-muted group-hover:border-current/25 group-hover:bg-transparent group-hover:text-item-hover-text'
+                              : 'border-card-border bg-page-bg text-text-muted'
                           }`}
                         >
                           {result.cardName}
@@ -428,9 +465,7 @@ export function BookmarkSearch({
                             aria-hidden="true"
                             data-open-tab-indicator="true"
                             className={`inline-flex shrink-0 items-center ${
-                              isActive
-                                ? 'text-item-hover-text'
-                                : 'text-text-muted group-hover:text-item-hover-text'
+                              isActive ? 'text-item-hover-text' : 'text-text-muted'
                             }`}
                           >
                             <OpenTabArrowIcon />

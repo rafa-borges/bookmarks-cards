@@ -193,12 +193,26 @@ export function SettingsPanel({
           )}
 
           {hasMultipleSections ? (
-            <div
-              role="tabpanel"
-              id={`settings-panel-${activeSection.id}`}
-              aria-labelledby={`settings-tab-${activeSection.id}`}
-            >
-              {activeSection.content}
+            <div className="grid">
+              {resolvedSections.map((section) => {
+                const isSelected = section.id === activeSection.id;
+                return (
+                  <div
+                    key={section.id}
+                    role="tabpanel"
+                    id={`settings-panel-${section.id}`}
+                    aria-labelledby={`settings-tab-${section.id}`}
+                    aria-hidden={isSelected ? undefined : true}
+                    inert={!isSelected}
+                    style={isSelected ? undefined : { visibility: 'hidden' }}
+                    className={`col-start-1 row-start-1 ${
+                      isSelected ? 'visible' : 'invisible pointer-events-none select-none'
+                    }`}
+                  >
+                    {section.content}
+                  </div>
+                );
+              })}
             </div>
           ) : (
             activeSection.content
