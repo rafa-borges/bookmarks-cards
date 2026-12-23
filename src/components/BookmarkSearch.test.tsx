@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as browserInstance from '../helpers/browser-instance.ts';
 import type { BookmarkSpace } from '../types/BookmarkCards.ts';
 import { BookmarkSearch } from './BookmarkSearch.tsx';
 import BookmarksCards from './BookmarksCards.tsx';
@@ -267,11 +266,7 @@ describe('BookmarkSearch', () => {
 
   it('supports ArrowDown/ArrowUp navigation, resets active index on query change, and opens or switches on Enter / Cmd+Enter', () => {
     const onSwitchToTab = vi.fn();
-    const tabsCreate = vi.fn().mockResolvedValue({});
-    const tabsUpdate = vi.fn().mockResolvedValue({});
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      tabs: { create: tabsCreate, update: tabsUpdate },
-    } as unknown as typeof chrome);
+    const onOpenLink = vi.fn();
 
     const openTabsByUrl = new Map([
       ['https://old-roadmap.example.com/', { tabId: 77, windowId: 2 }],
@@ -282,6 +277,7 @@ describe('BookmarkSearch', () => {
         spaces={fixtureSpaces}
         openTabsByUrl={openTabsByUrl}
         onSwitchToTab={onSwitchToTab}
+        onOpenLink={onOpenLink}
       />,
     );
 
@@ -325,6 +321,7 @@ describe('BookmarkSearch', () => {
     expect(onSwitchToTab).toHaveBeenCalledWith(
       { tabId: 77, windowId: 2 },
       'https://old-roadmap.example.com',
+      'Old Roadmap',
     );
     expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
 
@@ -333,14 +330,20 @@ describe('BookmarkSearch', () => {
     const input2 = screen.getByRole('searchbox');
     fireEvent.change(input2, { target: { value: 'roadmap' } });
     fireEvent.keyDown(input2, { key: 'Enter', metaKey: true });
-    expect(tabsCreate).toHaveBeenCalledWith({ url: 'https://roadmap.example.com' });
+    expect(onOpenLink).toHaveBeenCalledWith('https://roadmap.example.com', {
+      newTab: true,
+      title: 'Roadmap',
+    });
 
-    // Reopen, search, press plain Enter on non-open tab -> updates current tab
+    // Reopen, search, press plain Enter on non-open tab -> opens in current tab
     fireEvent.click(trigger);
     const input3 = screen.getByRole('searchbox');
     fireEvent.change(input3, { target: { value: 'roadmap' } });
     fireEvent.keyDown(input3, { key: 'Enter' });
-    expect(tabsUpdate).toHaveBeenCalledWith({ url: 'https://roadmap.example.com' });
+    expect(onOpenLink).toHaveBeenCalledWith('https://roadmap.example.com', {
+      newTab: false,
+      title: 'Roadmap',
+    });
   });
 
   it('syncs active highlight on result focus (Tab navigation) and supports Arrow keys on focused result links', () => {

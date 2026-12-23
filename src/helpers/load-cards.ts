@@ -1,8 +1,7 @@
-import sampleCards from '../data/sample-cards.ts';
+import type { AppPlatform } from '../platform/types.ts';
 import type { BookmarkCard, BookmarkSpace } from '../types/BookmarkCards.ts';
 import { buildBookmarkLookup } from './bookmark-match.ts';
-import { bookmarksToSpaces, MAIN_SPACE_ID, MAIN_SPACE_NAME } from './bookmarks-to-cards.ts';
-import { getBrowserInstance } from './browser-instance.ts';
+import { bookmarksToSpaces } from './bookmarks-to-cards.ts';
 import {
   DEFAULT_EXTENSION_SETTINGS,
   type DynamicCardConfig,
@@ -10,36 +9,29 @@ import {
 } from './extension-settings.ts';
 import { sessionsToCards } from './sessions-to-cards.ts';
 
+export type LoadCardsPlatform = Pick<AppPlatform, 'bookmarks' | 'sessions' | 'favicons'>;
+
 export interface LoadBookmarkSpacesOptions {
   readonly recentlyClosed?: DynamicCardConfig;
 }
 
 export async function loadBookmarkSpaces(
+  platform: LoadCardsPlatform,
   options: LoadBookmarkSpacesOptions = {},
 ): Promise<BookmarkSpace[]> {
-  const browser = getBrowserInstance();
-  if (!browser?.bookmarks?.getTree) {
-    return [
-      {
-        id: MAIN_SPACE_ID,
-        name: MAIN_SPACE_NAME,
-        isMain: true,
-        cards: sampleCards,
-      },
-    ];
-  }
-
-  const spaces = await bookmarksToSpaces(() => browser.bookmarks.getTree());
+  const getFaviconUrl = (pageUrl: string) => platform.favicons.getFaviconUrl(pageUrl);
+  const spaces = await bookmarksToSpaces(() => platform.bookmarks.getTree(), getFaviconUrl);
   const mainSpace = spaces[0];
   const recentlyClosed = options.recentlyClosed ?? DEFAULT_EXTENSION_SETTINGS.recentlyClosed;
 
-  if (mainSpace && recentlyClosed.enabled && browser.sessions?.getRecentlyClosed) {
+  if (mainSpace && recentlyClosed.enabled && platform.sessions.isAvailable) {
     try {
       const bookmarkLookup = buildBookmarkLookup(spaces.flatMap((space) => space.cards));
       const recentlyClosedCard = await sessionsToCards(
-        () => browser.sessions.getRecentlyClosed({ maxResults: MAX_DYNAMIC_CARD_ITEMS }),
+        () => platform.sessions.getRecentlyClosed(MAX_DYNAMIC_CARD_ITEMS),
         recentlyClosed.limit,
         bookmarkLookup,
+        getFaviconUrl,
       );
       if (recentlyClosedCard) {
         spaces[0] = {
@@ -56,8 +48,9 @@ export async function loadBookmarkSpaces(
 }
 
 export async function loadBookmarkCards(
+  platform: LoadCardsPlatform,
   options?: LoadBookmarkSpacesOptions,
 ): Promise<BookmarkCard[]> {
-  const spaces = await loadBookmarkSpaces(options);
+  const spaces = await loadBookmarkSpaces(platform, options);
   return [...(spaces[0]?.cards ?? [])];
 }

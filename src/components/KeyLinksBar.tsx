@@ -7,7 +7,12 @@ interface KeyLinksBarProps {
   card: BookmarkCard;
   unusedBookmarkIds?: ReadonlySet<string>;
   openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
-  onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
+  onSwitchToTab?: (
+    target: OpenTabTarget,
+    fallbackUrl: string,
+    title?: string,
+  ) => void | Promise<void>;
+  onOpenLink?: (url: string, title: string) => boolean | undefined;
   className?: string;
 }
 
@@ -16,6 +21,7 @@ export function KeyLinksBar({
   unusedBookmarkIds,
   openTabsByUrl,
   onSwitchToTab,
+  onOpenLink,
   className,
 }: KeyLinksBarProps) {
   return (
@@ -35,16 +41,18 @@ export function KeyLinksBar({
 
           const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
             if (
-              openTab &&
-              onSwitchToTab &&
               event.button === 0 &&
               !event.metaKey &&
               !event.ctrlKey &&
               !event.shiftKey &&
               !event.altKey
             ) {
-              event.preventDefault();
-              void onSwitchToTab(openTab, item.url);
+              if (openTab && onSwitchToTab) {
+                event.preventDefault();
+                void onSwitchToTab(openTab, item.url, item.name);
+              } else if (onOpenLink && onOpenLink(item.url, item.name) !== false) {
+                event.preventDefault();
+              }
             }
           };
 

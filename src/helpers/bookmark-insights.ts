@@ -1,4 +1,5 @@
-import { type BookmarkCard, getFaviconUrl } from '../types/BookmarkCards.ts';
+import type { HistoryItemRecord } from '../platform/types.ts';
+import type { BookmarkCard } from '../types/BookmarkCards.ts';
 import { buildNormalizedUrlSet } from './bookmark-match.ts';
 import { cardItemTitle } from './card-item-title.ts';
 import { getDomain, isNoiseUrl, normalizeUrl } from './url-normalize.ts';
@@ -43,10 +44,11 @@ export interface BookmarkInsights {
 export interface AnalyzeInsightsInput {
   cards: readonly BookmarkCard[];
   allBookmarkedCards?: readonly BookmarkCard[];
-  historyItems: readonly chrome.history.HistoryItem[];
+  historyItems: readonly HistoryItemRecord[];
   dismissedUrls: ReadonlySet<string>;
   keptBookmarkIds: ReadonlySet<string>;
   now?: number;
+  getFaviconUrl?: (pageUrl: string) => string;
 }
 
 interface AggregatedHistoryEntry {
@@ -122,6 +124,7 @@ export function analyzeBookmarkInsights({
   dismissedUrls,
   keptBookmarkIds,
   now = Date.now(),
+  getFaviconUrl = () => '',
 }: AnalyzeInsightsInput): BookmarkInsights {
   const realCards = cards.filter((card) => !card.isVirtual);
   const existingBookmarkCards = (allBookmarkedCards ?? cards).filter((card) => !card.isVirtual);

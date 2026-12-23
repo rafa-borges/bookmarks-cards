@@ -1,104 +1,94 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as browserInstance from '../helpers/browser-instance.ts';
+import { createPlatformWrapper, createTestPlatform } from '../test/test-platform.tsx';
 import { useHistoryPermission } from './useHistoryPermission.ts';
-
-type PermissionListener = (permissions: chrome.permissions.Permissions) => void;
 
 describe('useHistoryPermission', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('checks initial history permission and synchronizes via onAdded and onRemoved listeners', async () => {
-    let addedListener: PermissionListener | null = null;
-    let removedListener: PermissionListener | null = null;
+  it('checks initial history permission and synchronizes via permission listeners', async () => {
+    let permissionListener: ((granted: boolean) => void) | null = null;
+    const unsubscribe = vi.fn();
+    const hasPermission = vi.fn().mockResolvedValue(false);
 
-    const contains = vi.fn().mockResolvedValue(false);
-    const request = vi.fn().mockResolvedValue(true);
-    const remove = vi.fn().mockResolvedValue(true);
-    const removeAddedListener = vi.fn();
-    const removeRemovedListener = vi.fn();
-
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      permissions: {
-        contains,
-        request,
-        remove,
-        onAdded: {
-          addListener: vi.fn((listener: PermissionListener) => {
-            addedListener = listener;
+    const { platform } = createTestPlatform({
+      overrides: {
+        history: {
+          isAvailable: true,
+          hasPermission,
+          requestPermission: vi.fn().mockResolvedValue(true),
+          revokePermission: vi.fn().mockResolvedValue(true),
+          subscribePermission: vi.fn((listener: (granted: boolean) => void) => {
+            permissionListener = listener;
+            return unsubscribe;
           }),
-          removeListener: removeAddedListener,
-        },
-        onRemoved: {
-          addListener: vi.fn((listener: PermissionListener) => {
-            removedListener = listener;
-          }),
-          removeListener: removeRemovedListener,
+          search: vi.fn().mockResolvedValue([]),
+          subscribeHistory: () => () => {},
         },
       },
-    } as unknown as typeof chrome);
+    });
 
-    const { result, unmount } = renderHook(() => useHistoryPermission());
+    const { result, unmount } = renderHook(() => useHistoryPermission(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.isHistoryApiAvailable).toBe(true);
     expect(result.current.hasHistoryPermission).toBe(false);
 
     await waitFor(() => {
-      expect(contains).toHaveBeenCalledWith({ permissions: ['history'] });
+      expect(hasPermission).toHaveBeenCalledOnce();
     });
 
-    // External permission grant (e.g. from another UI or tab)
     act(() => {
-      addedListener?.({ permissions: ['history'] });
-    });
-    expect(result.current.hasHistoryPermission).toBe(true);
-
-    // Unrelated permission removal does not clear history permission
-    act(() => {
-      removedListener?.({ permissions: ['downloads'] });
+      permissionListener?.(true);
     });
     expect(result.current.hasHistoryPermission).toBe(true);
 
-    // External history permission removal clears state immediately
     act(() => {
-      removedListener?.({ permissions: ['history'] });
+      permissionListener?.(false);
     });
     expect(result.current.hasHistoryPermission).toBe(false);
 
     unmount();
-    expect(removeAddedListener).toHaveBeenCalledOnce();
-    expect(removeRemovedListener).toHaveBeenCalledOnce();
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
-  it('invokes chrome.permissions.request synchronously before awaiting and updates state on grant/revoke', async () => {
+  it('invokes history.requestPermission synchronously before awaiting and updates state on grant/revoke', async () => {
     let resolveRequest: ((granted: boolean) => void) | null = null;
-    const request = vi.fn(
+    const requestPermission = vi.fn(
       () =>
         new Promise<boolean>((resolve) => {
           resolveRequest = resolve;
         }),
     );
-    const remove = vi.fn().mockResolvedValue(true);
+    const revokePermission = vi.fn().mockResolvedValue(true);
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      permissions: {
-        contains: vi.fn().mockResolvedValue(false),
-        request,
-        remove,
+    const { platform } = createTestPlatform({
+      overrides: {
+        history: {
+          isAvailable: true,
+          hasPermission: vi.fn().mockResolvedValue(false),
+          requestPermission,
+          revokePermission,
+          subscribePermission: () => () => {},
+          search: vi.fn().mockResolvedValue([]),
+          subscribeHistory: () => () => {},
+        },
       },
-    } as unknown as typeof chrome);
+    });
 
-    const { result } = renderHook(() => useHistoryPermission());
+    const { result } = renderHook(() => useHistoryPermission(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
-    // Invoke without awaiting — chrome.permissions.request MUST be called synchronously in the same turn
+    // Must be called synchronously in the same turn (no await before it)
     let pendingPromise: Promise<boolean> | undefined;
     act(() => {
       pendingPromise = result.current.requestHistoryPermission();
     });
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(request).toHaveBeenCalledWith({ permissions: ['history'] });
+    expect(requestPermission).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       resolveRequest?.(true);
@@ -109,14 +99,28 @@ describe('useHistoryPermission', () => {
     await act(async () => {
       await result.current.revokeHistoryPermission();
     });
-    expect(remove).toHaveBeenCalledWith({ permissions: ['history'] });
+    expect(revokePermission).toHaveBeenCalledTimes(1);
     expect(result.current.hasHistoryPermission).toBe(false);
   });
 
-  it('handles unavailable permissions API gracefully', async () => {
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+  it('handles unavailable history API gracefully', async () => {
+    const { platform } = createTestPlatform({
+      overrides: {
+        history: {
+          isAvailable: false,
+          hasPermission: vi.fn().mockResolvedValue(false),
+          requestPermission: vi.fn().mockResolvedValue(false),
+          revokePermission: vi.fn().mockResolvedValue(false),
+          subscribePermission: () => () => {},
+          search: vi.fn().mockResolvedValue([]),
+          subscribeHistory: () => () => {},
+        },
+      },
+    });
 
-    const { result } = renderHook(() => useHistoryPermission());
+    const { result } = renderHook(() => useHistoryPermission(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.isHistoryApiAvailable).toBe(false);
     expect(result.current.hasHistoryPermission).toBe(false);

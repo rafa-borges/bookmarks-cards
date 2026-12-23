@@ -195,6 +195,7 @@ describe('BookmarksCards', () => {
     expect(onSwitchToTab).toHaveBeenCalledWith(
       { tabId: 20, windowId: 2 },
       'https://jira.example.com',
+      'Jira',
     );
 
     onSwitchToTab.mockClear();

@@ -1,4 +1,4 @@
-import { type BookmarkCard, type BookmarkCardItem, getFaviconUrl } from '../types/BookmarkCards.ts';
+import type { BookmarkCard, BookmarkCardItem } from '../types/BookmarkCards.ts';
 import { normalizeUrl } from './url-normalize.ts';
 
 export type BookmarkLookup = ReadonlyMap<string, BookmarkCardItem>;
@@ -63,11 +63,12 @@ export function resolveBookmarkedLink(
   url: string | undefined,
   fallbackTitle: string,
   bookmarkLookup?: BookmarkLookup,
+  getFaviconUrl?: (pageUrl: string) => string,
 ): ResolvedBookmarkedLink {
   const bookmark = findMatchingBookmark(url, bookmarkLookup);
   const bookmarkedName = bookmark?.name?.trim();
   const title = bookmarkedName || fallbackTitle;
-  const icon = bookmark?.icon || (url ? getFaviconUrl(url) : '');
+  const icon = bookmark?.icon || (url && getFaviconUrl ? getFaviconUrl(url) : '');
 
   return {
     title,

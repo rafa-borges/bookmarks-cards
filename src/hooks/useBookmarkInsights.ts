@@ -7,7 +7,8 @@ import {
   DAY_MS,
   HISTORY_WINDOW_DAYS,
 } from '../helpers/bookmark-insights.ts';
-import { getBrowserInstance } from '../helpers/browser-instance.ts';
+import { usePlatform } from '../platform/PlatformContext.tsx';
+import type { HistoryItemRecord, StorageProvider } from '../platform/types.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 import { type UseHistoryPermissionResult, useHistoryPermission } from './useHistoryPermission.ts';
 
@@ -46,9 +47,9 @@ export interface UseBookmarkInsightsResult {
   keepBookmark: (bookmarkId: string) => void;
 }
 
-function readLocalJson<T>(key: string, fallback: T): T {
+function readFastJson<T>(storage: StorageProvider, key: string, fallback: T): T {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = storage.readFastCache(key);
     if (!raw) {
       return fallback;
     }
@@ -58,22 +59,15 @@ function readLocalJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeLocalJson(key: string, value: unknown): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
+function writeFastJson(storage: StorageProvider, key: string, value: unknown): void {
+  storage.writeFastCache(key, JSON.stringify(value));
 }
 
-function persistLocalStorage(key: string, value: unknown): void {
-  writeLocalJson(key, value);
-  const browser = getBrowserInstance();
-  if (browser?.storage?.local?.set) {
-    void Promise.resolve(browser.storage.local.set({ [key]: value })).catch((error) => {
-      console.error(`Failed to persist ${key}:`, error);
-    });
-  }
+function persistLocalStorage(storage: StorageProvider, key: string, value: unknown): void {
+  writeFastJson(storage, key, value);
+  void storage.set('local', { [key]: value }).catch((error) => {
+    console.error(`Failed to persist ${key}:`, error);
+  });
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -85,6 +79,7 @@ export function useBookmarkInsights(
   allBookmarkedCards?: readonly BookmarkCard[],
   sharedHistoryPermission?: UseHistoryPermissionResult,
 ): UseBookmarkInsightsResult {
+  const platform = usePlatform();
   const internalHistoryPermission = useHistoryPermission({
     enabled: !sharedHistoryPermission,
   });
@@ -97,32 +92,31 @@ export function useBookmarkInsights(
   } = historyPermission;
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [historyItems, setHistoryItems] = useState<chrome.history.HistoryItem[]>([]);
+  const [historyItems, setHistoryItems] = useState<HistoryItemRecord[]>([]);
   const [dismissedUrls, setDismissedUrls] = useState<Set<string>>(() => {
-    const stored = readLocalJson<unknown>(INSIGHTS_DISMISSED_KEY, []);
+    const stored = readFastJson<unknown>(platform.storage, INSIGHTS_DISMISSED_KEY, []);
     return new Set(isStringArray(stored) ? stored : []);
   });
   const [keptBookmarkIds, setKeptBookmarkIds] = useState<Set<string>>(() => {
-    const stored = readLocalJson<unknown>(INSIGHTS_KEPT_KEY, []);
+    const stored = readFastJson<unknown>(platform.storage, INSIGHTS_KEPT_KEY, []);
     return new Set(isStringArray(stored) ? stored : []);
   });
   const [dimUnusedOnCards, setDimUnusedState] = useState<boolean>(() => {
-    const stored = readLocalJson<unknown>(INSIGHTS_DIM_KEY, false);
+    const stored = readFastJson<unknown>(platform.storage, INSIGHTS_DIM_KEY, false);
     return typeof stored === 'boolean' ? stored : false;
   });
   const [lastRemoved, setLastRemoved] = useState<RemovedBookmarkUndo | null>(null);
   const loadRequestIdRef = useRef(0);
 
   const loadHistory = useCallback(async () => {
-    const browser = getBrowserInstance();
-    if (!browser?.history?.search) {
+    if (!platform.history.isAvailable) {
       return;
     }
 
     const currentRequestId = ++loadRequestIdRef.current;
     setIsAnalyzing(true);
     try {
-      const items = await browser.history.search({
+      const items = await platform.history.search({
         text: '',
         startTime: Date.now() - HISTORY_WINDOW_DAYS * DAY_MS,
         maxResults: 10000,
@@ -137,56 +131,66 @@ export function useBookmarkInsights(
         setIsAnalyzing(false);
       }
     }
-  }, []);
+  }, [platform]);
 
-  // Hydrate saved preferences on mount
+  // Hydrate saved preferences on mount or platform swap
   useEffect(() => {
     let isActive = true;
-    const browser = getBrowserInstance();
 
-    if (browser?.storage?.local?.get) {
-      void Promise.resolve(
-        browser.storage.local.get([INSIGHTS_DISMISSED_KEY, INSIGHTS_KEPT_KEY, INSIGHTS_DIM_KEY]),
-      )
-        .then((stored) => {
-          if (!isActive || !stored) {
-            return;
-          }
-          if (isStringArray(stored[INSIGHTS_DISMISSED_KEY])) {
-            setDismissedUrls(new Set(stored[INSIGHTS_DISMISSED_KEY]));
-            writeLocalJson(INSIGHTS_DISMISSED_KEY, stored[INSIGHTS_DISMISSED_KEY]);
-          }
-          if (isStringArray(stored[INSIGHTS_KEPT_KEY])) {
-            setKeptBookmarkIds(new Set(stored[INSIGHTS_KEPT_KEY]));
-            writeLocalJson(INSIGHTS_KEPT_KEY, stored[INSIGHTS_KEPT_KEY]);
-          }
-          if (typeof stored[INSIGHTS_DIM_KEY] === 'boolean') {
-            setDimUnusedState(stored[INSIGHTS_DIM_KEY]);
-            writeLocalJson(INSIGHTS_DIM_KEY, stored[INSIGHTS_DIM_KEY]);
-          }
-        })
-        .catch((error) => {
-          console.error('Failed to load insights preferences:', error);
-        });
-    }
+    const cachedDismissed = readFastJson<unknown>(platform.storage, INSIGHTS_DISMISSED_KEY, []);
+    setDismissedUrls(new Set(isStringArray(cachedDismissed) ? cachedDismissed : []));
+    const cachedKept = readFastJson<unknown>(platform.storage, INSIGHTS_KEPT_KEY, []);
+    setKeptBookmarkIds(new Set(isStringArray(cachedKept) ? cachedKept : []));
+    const cachedDim = readFastJson<unknown>(platform.storage, INSIGHTS_DIM_KEY, false);
+    setDimUnusedState(typeof cachedDim === 'boolean' ? cachedDim : false);
+
+    void platform.storage
+      .get('local', [INSIGHTS_DISMISSED_KEY, INSIGHTS_KEPT_KEY, INSIGHTS_DIM_KEY])
+      .then((stored) => {
+        if (!isActive || !stored) {
+          return;
+        }
+        if (isStringArray(stored[INSIGHTS_DISMISSED_KEY])) {
+          setDismissedUrls(new Set(stored[INSIGHTS_DISMISSED_KEY]));
+          writeFastJson(platform.storage, INSIGHTS_DISMISSED_KEY, stored[INSIGHTS_DISMISSED_KEY]);
+        }
+        if (isStringArray(stored[INSIGHTS_KEPT_KEY])) {
+          setKeptBookmarkIds(new Set(stored[INSIGHTS_KEPT_KEY]));
+          writeFastJson(platform.storage, INSIGHTS_KEPT_KEY, stored[INSIGHTS_KEPT_KEY]);
+        }
+        if (typeof stored[INSIGHTS_DIM_KEY] === 'boolean') {
+          setDimUnusedState(stored[INSIGHTS_DIM_KEY]);
+          writeFastJson(platform.storage, INSIGHTS_DIM_KEY, stored[INSIGHTS_DIM_KEY]);
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to load insights preferences:', error);
+      });
 
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [platform]);
 
-  // Sync history analysis with shared history permission state
+  // Sync history analysis with shared history permission state and live history updates
   useEffect(() => {
-    if (hasHistoryPermission) {
-      void loadHistory();
+    if (!hasHistoryPermission) {
+      loadRequestIdRef.current += 1;
+      setHistoryItems([]);
+      setLastRemoved(null);
+      setIsAnalyzing(false);
       return;
     }
 
-    loadRequestIdRef.current += 1;
-    setHistoryItems([]);
-    setLastRemoved(null);
-    setIsAnalyzing(false);
-  }, [hasHistoryPermission, loadHistory]);
+    void loadHistory();
+    const unsubscribeHistory = platform.history.subscribeHistory(() => {
+      void loadHistory();
+    });
+
+    return () => {
+      unsubscribeHistory();
+    };
+  }, [hasHistoryPermission, loadHistory, platform]);
 
   const refresh = useCallback(async () => {
     if (!hasHistoryPermission) {
@@ -195,71 +199,75 @@ export function useBookmarkInsights(
     await loadHistory();
   }, [hasHistoryPermission, loadHistory]);
 
-  const setDimUnusedOnCards = useCallback((enabled: boolean) => {
-    setDimUnusedState(enabled);
-    persistLocalStorage(INSIGHTS_DIM_KEY, enabled);
-  }, []);
+  const setDimUnusedOnCards = useCallback(
+    (enabled: boolean) => {
+      setDimUnusedState(enabled);
+      persistLocalStorage(platform.storage, INSIGHTS_DIM_KEY, enabled);
+    },
+    [platform],
+  );
 
-  const addCandidate = useCallback(async (candidate: AddCandidate, parentId: string) => {
-    const browser = getBrowserInstance();
-    if (!browser?.bookmarks?.create) {
-      return;
-    }
+  const addCandidate = useCallback(
+    async (candidate: AddCandidate, parentId: string) => {
+      await platform.bookmarks.create({
+        parentId,
+        title: candidate.title,
+        url: candidate.url,
+      });
+    },
+    [platform],
+  );
 
-    await browser.bookmarks.create({
-      parentId,
-      title: candidate.title,
-      url: candidate.url,
-    });
-  }, []);
+  const dismissCandidate = useCallback(
+    (normalizedUrl: string) => {
+      setDismissedUrls((prev) => {
+        const next = new Set(prev);
+        next.add(normalizedUrl);
+        persistLocalStorage(platform.storage, INSIGHTS_DISMISSED_KEY, Array.from(next));
+        return next;
+      });
+    },
+    [platform],
+  );
 
-  const dismissCandidate = useCallback((normalizedUrl: string) => {
-    setDismissedUrls((prev) => {
-      const next = new Set(prev);
-      next.add(normalizedUrl);
-      persistLocalStorage(INSIGHTS_DISMISSED_KEY, Array.from(next));
-      return next;
-    });
-  }, []);
-
-  const removeBookmark = useCallback(async (candidate: CleanupCandidate) => {
-    const browser = getBrowserInstance();
-    if (!browser?.bookmarks?.remove) {
-      return;
-    }
-
-    await browser.bookmarks.remove(candidate.id);
-    setLastRemoved({
-      title: candidate.name,
-      url: candidate.url,
-      parentId: candidate.parentId,
-      index: candidate.index,
-    });
-  }, []);
+  const removeBookmark = useCallback(
+    async (candidate: CleanupCandidate) => {
+      await platform.bookmarks.remove(candidate.id);
+      setLastRemoved({
+        title: candidate.name,
+        url: candidate.url,
+        parentId: candidate.parentId,
+        index: candidate.index,
+      });
+    },
+    [platform],
+  );
 
   const undoLastRemove = useCallback(async () => {
-    const browser = getBrowserInstance();
-    if (!lastRemoved || !browser?.bookmarks?.create) {
+    if (!lastRemoved) {
       return;
     }
 
-    await browser.bookmarks.create({
+    await platform.bookmarks.create({
       parentId: lastRemoved.parentId,
       index: lastRemoved.index,
       title: lastRemoved.title,
       url: lastRemoved.url,
     });
     setLastRemoved(null);
-  }, [lastRemoved]);
+  }, [lastRemoved, platform]);
 
-  const keepBookmark = useCallback((bookmarkId: string) => {
-    setKeptBookmarkIds((prev) => {
-      const next = new Set(prev);
-      next.add(bookmarkId);
-      persistLocalStorage(INSIGHTS_KEPT_KEY, Array.from(next));
-      return next;
-    });
-  }, []);
+  const keepBookmark = useCallback(
+    (bookmarkId: string) => {
+      setKeptBookmarkIds((prev) => {
+        const next = new Set(prev);
+        next.add(bookmarkId);
+        persistLocalStorage(platform.storage, INSIGHTS_KEPT_KEY, Array.from(next));
+        return next;
+      });
+    },
+    [platform],
+  );
 
   const insights = useMemo<BookmarkInsights>(() => {
     if (!hasHistoryPermission || historyItems.length === 0) {
@@ -272,6 +280,7 @@ export function useBookmarkInsights(
       historyItems,
       dismissedUrls,
       keptBookmarkIds,
+      getFaviconUrl: (url) => platform.favicons.getFaviconUrl(url),
     });
   }, [
     allBookmarkedCards,
@@ -280,6 +289,7 @@ export function useBookmarkInsights(
     hasHistoryPermission,
     historyItems,
     keptBookmarkIds,
+    platform,
   ]);
 
   return {

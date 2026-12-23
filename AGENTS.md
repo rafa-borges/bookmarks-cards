@@ -6,7 +6,8 @@
 - **Extension framework:** WXT (`srcDir: 'src'`) configured in `wxt.config.ts`. Do **not** create `public/manifest.json` — WXT generates the MV3 manifest from `wxt.config.ts` and `package.json`.
 - **No unnecessary `web_accessible_resources`:** This extension only overrides `newtab` (no content scripts); never expose `_favicon/*` to `<all_urls>`.
 - **Optional permissions & local-only data:** Declare sensitive APIs (such as `history`) under `optional_permissions` in `wxt.config.ts`, request them synchronously inside a direct user click (`chrome.permissions.request` with no `await` before it), provide a way to revoke them (`chrome.permissions.remove`), and keep all analysis 100% local.
-- **Extension-only repo:** Standalone GitHub Pages demo support has been removed; do not re-add `vite.demo.config.ts` or `gh-pages` deployment.
+- **Platform abstraction boundary:** Core components (`src/components/`), hooks (`src/hooks/`), types (`src/types/`), and core helpers (`src/helpers/`) must stay Chrome-free and access browser/data capabilities exclusively through `AppPlatform` (`src/platform/types.ts` via `PlatformProvider` / `usePlatform()`). Keep all `chrome.*` bindings isolated inside `src/platform/chrome/`, `src/helpers/browser-instance.ts`, `src/helpers/split-view*.ts`, and `src/entrypoints/background.ts`.
+- **Local standalone runtime (no GitHub Pages deployment):** Use `pnpm dev:standalone` / `pnpm build:standalone` (`vite.standalone.config.ts` → `.output/standalone`, entry under `src/standalone/` using `src/platform/simulated/`) to test and demo the full app without Chrome APIs. Keep `src/standalone/` and `src/platform/simulated/` outside `src/entrypoints/` so WXT never bundles them into `.output/chrome-mv3`, and do not re-add `gh-pages` deployment.
 - **Linting & formatting:** Biome (`pnpm check` / `pnpm check:fix`). Do not re-add ESLint or Prettier.
 - **Testing:** Vitest + React Testing Library (`pnpm test:run`).
 - **Git-tracked agent tooling:** `.agents/` and `skills-lock.json` are intentionally committed. Keep them excluded from `biome.json` and `tsconfig.json`, and do not suggest adding them to `.gitignore`.
@@ -31,7 +32,7 @@ Run and pass all checks:
 1. `pnpm check` (Biome lint + format)
 2. `pnpm typecheck` (`tsc --noEmit`)
 3. `pnpm test:run` (Vitest)
-4. `pnpm build` (WXT Chrome MV3 extension)
+4. `pnpm build` (WXT Chrome MV3 extension) and `pnpm build:standalone` (local standalone preview)
 5. **For any UI or Chrome extension runtime change:** verify live in Chrome via the `chrome-devtools_chrome-devtools` MCP server (see below).
 
 ## Live Verification in Chrome (DevTools MCP)

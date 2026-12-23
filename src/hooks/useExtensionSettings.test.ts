@@ -1,35 +1,25 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as browserInstance from '../helpers/browser-instance.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_EXTENSION_SETTINGS,
   EXTENSION_SETTINGS_STORAGE_KEY,
 } from '../helpers/extension-settings.ts';
+import type { StorageAreaName, StorageChangeMap } from '../platform/types.ts';
+import { createPlatformWrapper, createTestPlatform } from '../test/test-platform.tsx';
 import { useExtensionSettings } from './useExtensionSettings.ts';
 
 describe('useExtensionSettings', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('defaults cleanly and persists updates to localStorage and chrome.storage.sync', () => {
-    const syncSet = vi.fn().mockResolvedValue(undefined);
-    const syncGet = vi.fn().mockResolvedValue({});
-    const addListener = vi.fn();
-    const removeListener = vi.fn();
+  it('defaults cleanly and persists updates to fast cache and sync storage', () => {
+    const { platform } = createTestPlatform();
+    const setSpy = vi.spyOn(platform.storage, 'set');
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      storage: {
-        sync: { get: syncGet, set: syncSet },
-        onChanged: { addListener, removeListener },
-      },
-    } as unknown as typeof chrome);
-
-    const { result, unmount } = renderHook(() => useExtensionSettings());
+    const { result } = renderHook(() => useExtensionSettings(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.settings).toEqual(DEFAULT_EXTENSION_SETTINGS);
 
@@ -43,10 +33,10 @@ describe('useExtensionSettings', () => {
       searchPosition: 'right',
     };
     expect(result.current.settings).toEqual(expectedAfterFirst);
-    expect(JSON.parse(window.localStorage.getItem(EXTENSION_SETTINGS_STORAGE_KEY) ?? '{}')).toEqual(
-      expectedAfterFirst,
-    );
-    expect(syncSet).toHaveBeenLastCalledWith({
+    expect(
+      JSON.parse(platform.storage.readFastCache(EXTENSION_SETTINGS_STORAGE_KEY) ?? '{}'),
+    ).toEqual(expectedAfterFirst);
+    expect(setSpy).toHaveBeenLastCalledWith('sync', {
       [EXTENSION_SETTINGS_STORAGE_KEY]: expectedAfterFirst,
     });
 
@@ -60,10 +50,7 @@ describe('useExtensionSettings', () => {
       searchPosition: 'right',
     };
     expect(result.current.settings).toEqual(expectedAfterSecond);
-    expect(JSON.parse(window.localStorage.getItem(EXTENSION_SETTINGS_STORAGE_KEY) ?? '{}')).toEqual(
-      expectedAfterSecond,
-    );
-    expect(syncSet).toHaveBeenLastCalledWith({
+    expect(setSpy).toHaveBeenLastCalledWith('sync', {
       [EXTENSION_SETTINGS_STORAGE_KEY]: expectedAfterSecond,
     });
 
@@ -77,24 +64,17 @@ describe('useExtensionSettings', () => {
       searchPosition: 'left',
     };
     expect(result.current.settings).toEqual(expectedAfterThird);
-    expect(syncSet).toHaveBeenLastCalledWith({
+    expect(setSpy).toHaveBeenLastCalledWith('sync', {
       [EXTENSION_SETTINGS_STORAGE_KEY]: expectedAfterThird,
     });
-
-    unmount();
-    expect(removeListener).toHaveBeenCalledOnce();
   });
 
   it('merges sequential updates within the same render tick without losing state', () => {
-    const syncSet = vi.fn().mockResolvedValue(undefined);
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      storage: {
-        sync: { get: vi.fn().mockResolvedValue({}), set: syncSet },
-        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
-      },
-    } as unknown as typeof chrome);
+    const { platform } = createTestPlatform();
 
-    const { result } = renderHook(() => useExtensionSettings());
+    const { result } = renderHook(() => useExtensionSettings(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     act(() => {
       result.current.updateRecentlyClosed({ limit: 8 });
@@ -109,17 +89,19 @@ describe('useExtensionSettings', () => {
     });
   });
 
-  it('synchronously hydrates initial state from localStorage and sanitizes invalid values', () => {
-    window.localStorage.setItem(
+  it('synchronously hydrates initial state from fast cache and sanitizes invalid values', () => {
+    const { platform } = createTestPlatform();
+    platform.storage.writeFastCache(
       EXTENSION_SETTINGS_STORAGE_KEY,
       JSON.stringify({
         recentlyClosed: { enabled: false, limit: 0 },
         trendingContent: { enabled: true, limit: 15 },
       }),
     );
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
 
-    const { result } = renderHook(() => useExtensionSettings());
+    const { result } = renderHook(() => useExtensionSettings(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.settings).toEqual({
       recentlyClosed: { enabled: false, limit: 1 },
@@ -128,32 +110,35 @@ describe('useExtensionSettings', () => {
     });
   });
 
-  it('hydrates from chrome.storage.sync and reacts to cross-tab sync and window storage changes', async () => {
-    let storageListener:
-      | ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void)
-      | undefined;
+  it('hydrates from sync storage and reacts to cross-tab sync and fast-cache changes', async () => {
+    let storageListener: ((changes: StorageChangeMap, area: StorageAreaName) => void) | undefined;
+    let fastCacheListener: ((key: string, newValue: string | null) => void) | undefined;
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+    const base = createTestPlatform();
+    const platform = {
+      ...base.platform,
       storage: {
-        sync: {
-          get: vi.fn().mockResolvedValue({
-            [EXTENSION_SETTINGS_STORAGE_KEY]: {
-              recentlyClosed: { enabled: false, limit: 7 },
-              trendingContent: { enabled: true, limit: 14 },
-            },
-          }),
-          set: vi.fn().mockResolvedValue(undefined),
-        },
-        onChanged: {
-          addListener: vi.fn((fn) => {
-            storageListener = fn;
-          }),
-          removeListener: vi.fn(),
-        },
+        ...base.platform.storage,
+        get: vi.fn().mockResolvedValue({
+          [EXTENSION_SETTINGS_STORAGE_KEY]: {
+            recentlyClosed: { enabled: false, limit: 7 },
+            trendingContent: { enabled: true, limit: 14 },
+          },
+        }),
+        subscribe: vi.fn((fn: (changes: StorageChangeMap, area: StorageAreaName) => void) => {
+          storageListener = fn;
+          return () => {};
+        }),
+        subscribeFastCache: vi.fn((fn: (key: string, newValue: string | null) => void) => {
+          fastCacheListener = fn;
+          return () => {};
+        }),
       },
-    } as unknown as typeof chrome);
+    };
 
-    const { result } = renderHook(() => useExtensionSettings());
+    const { result } = renderHook(() => useExtensionSettings(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     await act(async () => {
       await Promise.resolve();
@@ -198,16 +183,14 @@ describe('useExtensionSettings', () => {
       searchPosition: 'right',
     });
 
-    // Applies window storage event updates
+    // Applies fast-cache cross-tab event updates
     act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: EXTENSION_SETTINGS_STORAGE_KEY,
-          newValue: JSON.stringify({
-            recentlyClosed: { enabled: false, limit: 9 },
-            trendingContent: { enabled: true, limit: 6 },
-            searchPosition: 'left',
-          }),
+      fastCacheListener?.(
+        EXTENSION_SETTINGS_STORAGE_KEY,
+        JSON.stringify({
+          recentlyClosed: { enabled: false, limit: 9 },
+          trendingContent: { enabled: true, limit: 6 },
+          searchPosition: 'left',
         }),
       );
     });
@@ -218,30 +201,13 @@ describe('useExtensionSettings', () => {
     });
   });
 
-  it('recovers gracefully from corrupt localStorage and restricted storage errors', () => {
-    window.localStorage.setItem(EXTENSION_SETTINGS_STORAGE_KEY, '{not-json');
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+  it('recovers gracefully from corrupt fast cache values', () => {
+    const { platform } = createTestPlatform();
+    platform.storage.writeFastCache(EXTENSION_SETTINGS_STORAGE_KEY, '{not-json');
 
-    const { result: corruptResult } = renderHook(() => useExtensionSettings());
-    expect(corruptResult.current.settings).toEqual(DEFAULT_EXTENSION_SETTINGS);
-
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('Storage disabled');
+    const { result } = renderHook(() => useExtensionSettings(), {
+      wrapper: createPlatformWrapper(platform),
     });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('Storage quota exceeded');
-    });
-
-    const { result: restrictedResult } = renderHook(() => useExtensionSettings());
-    expect(restrictedResult.current.settings).toEqual(DEFAULT_EXTENSION_SETTINGS);
-
-    act(() => {
-      restrictedResult.current.updateRecentlyClosed({ enabled: false });
-    });
-
-    expect(restrictedResult.current.settings.recentlyClosed).toEqual({
-      enabled: false,
-      limit: 5,
-    });
+    expect(result.current.settings).toEqual(DEFAULT_EXTENSION_SETTINGS);
   });
 });

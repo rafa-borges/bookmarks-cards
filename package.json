@@ -6,7 +6,10 @@
   "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "wxt",
+    "dev:standalone": "vite --config vite.standalone.config.ts",
     "build": "wxt build",
+    "build:standalone": "vite build --config vite.standalone.config.ts",
+    "preview:standalone": "vite preview --config vite.standalone.config.ts",
     "zip": "wxt zip",
     "publish:chrome": "node scripts/publish-chrome.mjs",
     "publish:chrome:init": "wxt submit init",

@@ -1,12 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as browserInstance from '../helpers/browser-instance.ts';
+import type { StorageAreaName, StorageChangeMap } from '../platform/types.ts';
+import { createPlatformWrapper, createTestPlatform } from '../test/test-platform.tsx';
 import { DEFAULT_FONT_ID, FONT_STORAGE_KEY } from '../themes/fonts.ts';
 import { useFont } from './useFont.ts';
 
 describe('useFont', () => {
   beforeEach(() => {
-    window.localStorage.clear();
     delete document.documentElement.dataset.font;
   });
 
@@ -14,20 +14,13 @@ describe('useFont', () => {
     vi.restoreAllMocks();
   });
 
-  it('defaults to montserrat and persists updates to localStorage and chrome.storage.sync', () => {
-    const syncSet = vi.fn().mockResolvedValue(undefined);
-    const syncGet = vi.fn().mockResolvedValue({});
-    const addListener = vi.fn();
-    const removeListener = vi.fn();
+  it('defaults to montserrat and persists updates to fast cache and sync storage', () => {
+    const { platform } = createTestPlatform();
+    const setSpy = vi.spyOn(platform.storage, 'set');
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      storage: {
-        sync: { get: syncGet, set: syncSet },
-        onChanged: { addListener, removeListener },
-      },
-    } as unknown as typeof chrome);
-
-    const { result, unmount } = renderHook(() => useFont());
+    const { result } = renderHook(() => useFont(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.font).toBe(DEFAULT_FONT_ID);
     expect(document.documentElement.dataset.font).toBe('montserrat');
@@ -38,34 +31,29 @@ describe('useFont', () => {
 
     expect(result.current.font).toBe('inter');
     expect(document.documentElement.dataset.font).toBe('inter');
-    expect(window.localStorage.getItem(FONT_STORAGE_KEY)).toBe('inter');
-    expect(syncSet).toHaveBeenCalledWith({ [FONT_STORAGE_KEY]: 'inter' });
-
-    unmount();
-    expect(removeListener).toHaveBeenCalledOnce();
+    expect(platform.storage.readFastCache(FONT_STORAGE_KEY)).toBe('inter');
+    expect(setSpy).toHaveBeenCalledWith('sync', { [FONT_STORAGE_KEY]: 'inter' });
   });
 
-  it('hydrates from chrome.storage.sync and reacts to cross-tab storage changes', async () => {
-    let storageListener:
-      | ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void)
-      | undefined;
+  it('hydrates from sync storage and reacts to cross-tab storage changes', async () => {
+    let storageListener: ((changes: StorageChangeMap, area: StorageAreaName) => void) | undefined;
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+    const base = createTestPlatform();
+    const platform = {
+      ...base.platform,
       storage: {
-        sync: {
-          get: vi.fn().mockResolvedValue({ [FONT_STORAGE_KEY]: 'inter' }),
-          set: vi.fn().mockResolvedValue(undefined),
-        },
-        onChanged: {
-          addListener: vi.fn((fn) => {
-            storageListener = fn;
-          }),
-          removeListener: vi.fn(),
-        },
+        ...base.platform.storage,
+        get: vi.fn().mockResolvedValue({ [FONT_STORAGE_KEY]: 'inter' }),
+        subscribe: vi.fn((fn: (changes: StorageChangeMap, area: StorageAreaName) => void) => {
+          storageListener = fn;
+          return () => {};
+        }),
       },
-    } as unknown as typeof chrome);
+    };
 
-    const { result } = renderHook(() => useFont());
+    const { result } = renderHook(() => useFont(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     await act(async () => {
       await Promise.resolve();
@@ -82,11 +70,13 @@ describe('useFont', () => {
     expect(document.documentElement.dataset.font).toBe('mono');
   });
 
-  it('falls back to montserrat when localStorage has an unknown font', () => {
-    window.localStorage.setItem(FONT_STORAGE_KEY, 'unknown-font');
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+  it('falls back to montserrat when fast cache has an unknown font', () => {
+    const { platform } = createTestPlatform();
+    platform.storage.writeFastCache(FONT_STORAGE_KEY, 'unknown-font');
 
-    const { result } = renderHook(() => useFont());
+    const { result } = renderHook(() => useFont(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.font).toBe('montserrat');
     expect(document.documentElement.dataset.font).toBe('montserrat');

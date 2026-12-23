@@ -1,20 +1,23 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createTestPlatform } from '../test/test-platform.tsx';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
-import * as browserInstance from './browser-instance.ts';
 import { cardClicked } from './card-handlers.ts';
 
 describe('cardClicked', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('opens all card items as inactive tabs and groups them', async () => {
-    const create = vi.fn().mockResolvedValueOnce({ id: 101 }).mockResolvedValueOnce({ id: 102 });
-    const group = vi.fn().mockResolvedValue(1);
-
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      tabs: { create, group },
-    } as unknown as typeof chrome);
+  it('opens all card items as a group via TabsProvider', async () => {
+    const openGroup = vi.fn().mockResolvedValue(undefined);
+    const { platform } = createTestPlatform({
+      overrides: {
+        tabs: {
+          interceptPlainLinkClicks: false,
+          queryOpenTabs: vi.fn().mockResolvedValue({ tabs: [] }),
+          subscribe: () => () => {},
+          openLink: vi.fn().mockResolvedValue(undefined),
+          openGroup,
+          switchToTab: vi.fn().mockResolvedValue(undefined),
+        },
+      },
+    });
 
     const card: BookmarkCard = {
       id: 'work',
@@ -26,29 +29,38 @@ describe('cardClicked', () => {
       ],
     };
 
-    await cardClicked(card);
+    await cardClicked(card, platform.tabs);
 
-    expect(create).toHaveBeenNthCalledWith(1, {
-      url: 'https://one.example.com',
-      active: false,
+    expect(openGroup).toHaveBeenCalledWith(['https://one.example.com', 'https://two.example.com'], {
+      title: 'Work',
     });
-    expect(create).toHaveBeenNthCalledWith(2, {
-      url: 'https://two.example.com',
-      active: false,
-    });
-    expect(group).toHaveBeenCalledWith({ tabIds: [101, 102] });
   });
 
-  it('is a no-op outside an extension environment or when a card is empty', async () => {
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+  it('is a no-op when a card is empty', async () => {
+    const openGroup = vi.fn().mockResolvedValue(undefined);
+    const { platform } = createTestPlatform({
+      overrides: {
+        tabs: {
+          interceptPlainLinkClicks: false,
+          queryOpenTabs: vi.fn().mockResolvedValue({ tabs: [] }),
+          subscribe: () => () => {},
+          openLink: vi.fn().mockResolvedValue(undefined),
+          openGroup,
+          switchToTab: vi.fn().mockResolvedValue(undefined),
+        },
+      },
+    });
 
-    await expect(
-      cardClicked({
-        id: 'demo',
-        name: 'Demo',
+    await cardClicked(
+      {
+        id: 'empty',
+        name: 'Empty',
         isNested: false,
-        items: [{ id: '1', name: 'One', url: 'https://one.example.com', icon: '' }],
-      }),
-    ).resolves.toBeUndefined();
+        items: [],
+      },
+      platform.tabs,
+    );
+
+    expect(openGroup).not.toHaveBeenCalled();
   });
 });

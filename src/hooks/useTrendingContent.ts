@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { BookmarkLookup } from '../helpers/bookmark-match.ts';
-import { getBrowserInstance } from '../helpers/browser-instance.ts';
 import {
   type LoadTrendingContentOptions,
   loadTrendingContentCard,
 } from '../helpers/trending-content.ts';
+import { usePlatform } from '../platform/PlatformContext.tsx';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 
 export const TRENDING_REFRESH_DEBOUNCE_MS = 500;
@@ -22,11 +22,6 @@ export interface UseTrendingContentResult {
   readonly isLoading: boolean;
 }
 
-interface ChromeEventLike {
-  addListener: (listener: () => void) => void;
-  removeListener: (listener: () => void) => void;
-}
-
 export function useTrendingContent({
   enabled,
   limit,
@@ -34,6 +29,7 @@ export function useTrendingContent({
   bookmarkLookup,
   excludedNormalizedUrls,
 }: UseTrendingContentOptions): UseTrendingContentResult {
+  const platform = usePlatform();
   const [trendingCard, setTrendingCard] = useState<BookmarkCard | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -56,6 +52,8 @@ export function useTrendingContent({
       try {
         const loadOptions: LoadTrendingContentOptions = {
           limit,
+          historyProvider: platform.history,
+          getFaviconUrl: (pageUrl) => platform.favicons.getFaviconUrl(pageUrl),
           ...(bookmarkLookup ? { bookmarkLookup } : {}),
           ...(excludedNormalizedUrls ? { excludedNormalizedUrls } : {}),
         };
@@ -85,29 +83,16 @@ export function useTrendingContent({
 
     void refreshTrending();
 
-    const browser = getBrowserInstance();
-    const candidateEvents: Array<ChromeEventLike | undefined> = [
-      browser?.history?.onVisited as ChromeEventLike | undefined,
-      browser?.history?.onVisitRemoved as ChromeEventLike | undefined,
-    ];
-    const events = candidateEvents.filter((event): event is ChromeEventLike =>
-      Boolean(event?.addListener),
-    );
-
-    for (const event of events) {
-      event.addListener(scheduleRefresh);
-    }
+    const unsubscribeHistory = platform.history.subscribeHistory(scheduleRefresh);
 
     return () => {
       isActive = false;
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }
-      for (const event of events) {
-        event.removeListener(scheduleRefresh);
-      }
+      unsubscribeHistory();
     };
-  }, [isActiveMode, limit, bookmarkLookup, excludedNormalizedUrls]);
+  }, [isActiveMode, limit, bookmarkLookup, excludedNormalizedUrls, platform]);
 
   return {
     trendingCard: isActiveMode ? trendingCard : null,

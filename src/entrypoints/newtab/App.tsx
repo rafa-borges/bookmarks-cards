@@ -18,7 +18,7 @@ import { WhatsNewPopover } from '../../components/WhatsNewPopover.tsx';
 import { RECENT_WHATS_NEW, type WhatsNewAction } from '../../data/whats-new.ts';
 import { buildBookmarkLookup, buildNormalizedUrlSet } from '../../helpers/bookmark-match.ts';
 import { cardClicked } from '../../helpers/card-handlers.ts';
-import { switchToOpenTab } from '../../helpers/open-tabs.ts';
+import { type OpenTabTarget, switchToOpenTab } from '../../helpers/open-tabs.ts';
 import { insertTrendingCard } from '../../helpers/trending-content.ts';
 import { useBookmarkCards } from '../../hooks/useBookmarkCards.ts';
 import { useBookmarkInsights } from '../../hooks/useBookmarkInsights.ts';
@@ -31,12 +31,16 @@ import { useSplitView } from '../../hooks/useSplitView.ts';
 import { useTheme } from '../../hooks/useTheme.ts';
 import { useTrendingContent } from '../../hooks/useTrendingContent.ts';
 import { useWhatsNew } from '../../hooks/useWhatsNew.ts';
+import { usePlatform } from '../../platform/PlatformContext.tsx';
+import type { OpenLinkOptions } from '../../platform/types.ts';
+import type { BookmarkCard } from '../../types/BookmarkCards.ts';
 
 interface AppProps {
   version: string;
 }
 
 function App({ version }: AppProps) {
+  const platform = usePlatform();
   const { settings, updateRecentlyClosed, updateTrendingContent, updateSearchPosition } =
     useExtensionSettings();
   const historyPermission = useHistoryPermission();
@@ -83,6 +87,38 @@ function App({ version }: AppProps) {
   const helpPage =
     'https://github.com/rafa-borges/bookmarks-cards/blob/master/docs/getting-started.md';
 
+  const handleCardClick = useCallback(
+    (card: BookmarkCard) => cardClicked(card, platform.tabs),
+    [platform],
+  );
+
+  const handleSwitchToTab = useCallback(
+    (target: OpenTabTarget, fallbackUrl: string, title?: string) =>
+      switchToOpenTab(platform.tabs, target, fallbackUrl, title),
+    [platform],
+  );
+
+  const handlePlainLinkClick = useCallback(
+    (url: string, title: string): boolean => {
+      if (!platform.tabs.interceptPlainLinkClicks) {
+        return false;
+      }
+      void platform.tabs.openLink(url, { title });
+      return true;
+    },
+    [platform],
+  );
+
+  const handleSearchOpenLink = useCallback(
+    (url: string, options?: OpenLinkOptions) => platform.tabs.openLink(url, options),
+    [platform],
+  );
+
+  const getFaviconUrl = useCallback(
+    (pageUrl: string) => platform.favicons.getFaviconUrl(pageUrl),
+    [platform],
+  );
+
   const handleWhatsNewAction = useCallback((action: WhatsNewAction) => {
     if (action.type === 'open-theme-picker') {
       setActiveSettingsSection(APPEARANCE_SECTION_ID);
@@ -118,12 +154,17 @@ function App({ version }: AppProps) {
             ? splitViewState.pausedPairs.length
             : undefined,
         content: (
-          <SplitViewSection splitViewState={splitViewState} bookmarkLookup={bookmarkLookup} />
+          <SplitViewSection
+            splitViewState={splitViewState}
+            bookmarkLookup={bookmarkLookup}
+            getFaviconUrl={getFaviconUrl}
+          />
         ),
       },
     ],
     [
       bookmarkLookup,
+      getFaviconUrl,
       historyPermission.hasHistoryPermission,
       historyPermission.requestHistoryPermission,
       historyPermission.revokeHistoryPermission,
@@ -153,16 +194,18 @@ function App({ version }: AppProps) {
           spaceId={activeSpace.id}
           spaceName={activeSpace.name}
           slideDirection={slideDirection}
-          onCardClick={cardClicked}
+          onCardClick={handleCardClick}
           unusedBookmarkIds={unusedBookmarkIds}
           openTabsByUrl={openTabsByUrl}
-          onSwitchToTab={switchToOpenTab}
+          onSwitchToTab={handleSwitchToTab}
+          onOpenLink={handlePlainLinkClick}
           searchPosition={settings.searchPosition}
           searchSlot={
             <BookmarkSearch
               spaces={spaces}
               openTabsByUrl={openTabsByUrl}
-              onSwitchToTab={switchToOpenTab}
+              onSwitchToTab={handleSwitchToTab}
+              onOpenLink={handleSearchOpenLink}
               position={settings.searchPosition}
               isOpen={isSearchOpen}
               onOpenChange={setIsSearchOpen}

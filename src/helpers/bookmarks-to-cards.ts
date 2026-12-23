@@ -1,14 +1,11 @@
-import {
-  type BookmarkCard,
-  type BookmarkCardItem,
-  type BookmarkSpace,
-  getFaviconUrl,
-} from '../types/BookmarkCards.ts';
+import type { BookmarkNode } from '../platform/types.ts';
+import type { BookmarkCard, BookmarkCardItem, BookmarkSpace } from '../types/BookmarkCards.ts';
 
 export const MAIN_SPACE_ID = 'main';
 export const MAIN_SPACE_NAME = 'Main';
 
 const SPACE_FOLDER_PATTERN = /^\[(.+)\]$/;
+const NOOP_FAVICON = () => '';
 
 export function parseSpaceFolderName(title: string): string | null {
   const match = SPACE_FOLDER_PATTERN.exec(title.trim());
@@ -16,7 +13,10 @@ export function parseSpaceFolderName(title: string): string | null {
   return parsed ? parsed : null;
 }
 
-function extractDirectItems(bookmarkNode: chrome.bookmarks.BookmarkTreeNode): BookmarkCardItem[] {
+function extractDirectItems(
+  bookmarkNode: BookmarkNode,
+  getFaviconUrl: (pageUrl: string) => string,
+): BookmarkCardItem[] {
   const items: BookmarkCardItem[] = [];
   for (const bookmark of bookmarkNode.children ?? []) {
     if (bookmark.url) {
@@ -35,11 +35,12 @@ function extractDirectItems(bookmarkNode: chrome.bookmarks.BookmarkTreeNode): Bo
 }
 
 function collectSubtreeCards(
-  bookmarkNode: chrome.bookmarks.BookmarkTreeNode,
+  bookmarkNode: BookmarkNode,
   cards: BookmarkCard[],
   prefix: string,
   isNested: boolean,
   isRootContainer: boolean,
+  getFaviconUrl: (pageUrl: string) => string,
   overrideTitle?: string,
 ): void {
   const children = bookmarkNode.children;
@@ -47,7 +48,7 @@ function collectSubtreeCards(
     return;
   }
 
-  const cardItems = extractDirectItems(bookmarkNode);
+  const cardItems = extractDirectItems(bookmarkNode, getFaviconUrl);
   const title = overrideTitle ?? bookmarkNode.title;
 
   if (cardItems.length > 0) {
@@ -63,13 +64,14 @@ function collectSubtreeCards(
     if (childNode.children) {
       const nextPrefix = isRootContainer ? prefix : `${prefix}${title} → `;
       const nextIsNested = !isRootContainer;
-      collectSubtreeCards(childNode, cards, nextPrefix, nextIsNested, false);
+      collectSubtreeCards(childNode, cards, nextPrefix, nextIsNested, false, getFaviconUrl);
     }
   }
 }
 
 export async function bookmarksToSpaces(
-  getBookmarksTree: () => Promise<chrome.bookmarks.BookmarkTreeNode[]>,
+  getBookmarksTree: () => Promise<readonly BookmarkNode[]>,
+  getFaviconUrl: (pageUrl: string) => string = NOOP_FAVICON,
 ): Promise<BookmarkSpace[]> {
   const mainCards: BookmarkCard[] = [];
   const secondarySpaces: BookmarkSpace[] = [];
@@ -82,7 +84,7 @@ export async function bookmarksToSpaces(
         continue;
       }
 
-      const categoryItems = extractDirectItems(categoryTreeNode);
+      const categoryItems = extractDirectItems(categoryTreeNode, getFaviconUrl);
       if (categoryItems.length > 0) {
         mainCards.push({
           id: categoryTreeNode.id,
@@ -100,7 +102,7 @@ export async function bookmarksToSpaces(
         const spaceName = parseSpaceFolderName(childNode.title);
         if (spaceName) {
           const spaceCards: BookmarkCard[] = [];
-          collectSubtreeCards(childNode, spaceCards, '', false, true, spaceName);
+          collectSubtreeCards(childNode, spaceCards, '', false, true, getFaviconUrl, spaceName);
           secondarySpaces.push({
             id: childNode.id,
             name: spaceName,
@@ -108,7 +110,7 @@ export async function bookmarksToSpaces(
             cards: spaceCards,
           });
         } else {
-          collectSubtreeCards(childNode, mainCards, '', false, false);
+          collectSubtreeCards(childNode, mainCards, '', false, false, getFaviconUrl);
         }
       }
     }
@@ -126,8 +128,9 @@ export async function bookmarksToSpaces(
 }
 
 export async function bookmarksToCards(
-  getBookmarksTree: () => Promise<chrome.bookmarks.BookmarkTreeNode[]>,
+  getBookmarksTree: () => Promise<readonly BookmarkNode[]>,
+  getFaviconUrl: (pageUrl: string) => string = NOOP_FAVICON,
 ): Promise<BookmarkCard[]> {
-  const spaces = await bookmarksToSpaces(getBookmarksTree);
+  const spaces = await bookmarksToSpaces(getBookmarksTree, getFaviconUrl);
   return [...(spaces[0]?.cards ?? [])];
 }

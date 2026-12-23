@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WHATS_NEW_STORAGE_KEY, type WhatsNewRelease } from '../data/whats-new.ts';
-import * as browserInstance from '../helpers/browser-instance.ts';
+import type { StorageAreaName, StorageChangeMap } from '../platform/types.ts';
+import { createPlatformWrapper, createTestPlatform } from '../test/test-platform.tsx';
 import { useWhatsNew } from './useWhatsNew.ts';
 
 const SAMPLE_RELEASE: WhatsNewRelease = {
@@ -11,28 +12,17 @@ const SAMPLE_RELEASE: WhatsNewRelease = {
 };
 
 describe('useWhatsNew', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('shows banner when unseen and persists dismissal to localStorage and chrome.storage.sync', () => {
-    const syncSet = vi.fn().mockResolvedValue(undefined);
-    const syncGet = vi.fn().mockResolvedValue({});
-    const addListener = vi.fn();
-    const removeListener = vi.fn();
+  it('shows banner when unseen and persists dismissal to fast cache and sync storage', () => {
+    const { platform } = createTestPlatform({ scenario: 'fresh' });
+    const setSpy = vi.spyOn(platform.storage, 'set');
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      storage: {
-        sync: { get: syncGet, set: syncSet },
-        onChanged: { addListener, removeListener },
-      },
-    } as unknown as typeof chrome);
-
-    const { result, unmount } = renderHook(() => useWhatsNew(SAMPLE_RELEASE));
+    const { result } = renderHook(() => useWhatsNew(SAMPLE_RELEASE), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.isBannerVisible).toBe(true);
     expect(result.current.release).toEqual(SAMPLE_RELEASE);
@@ -42,52 +32,51 @@ describe('useWhatsNew', () => {
     });
 
     expect(result.current.isBannerVisible).toBe(false);
-    expect(window.localStorage.getItem(WHATS_NEW_STORAGE_KEY)).toBe('3.3.0');
-    expect(syncSet).toHaveBeenCalledWith({ [WHATS_NEW_STORAGE_KEY]: '3.3.0' });
-
-    unmount();
-    expect(removeListener).toHaveBeenCalledOnce();
+    expect(platform.storage.readFastCache(WHATS_NEW_STORAGE_KEY)).toBe('3.3.0');
+    expect(setSpy).toHaveBeenCalledWith('sync', { [WHATS_NEW_STORAGE_KEY]: '3.3.0' });
   });
 
-  it('hides banner immediately when localStorage already matches release version', () => {
-    window.localStorage.setItem(WHATS_NEW_STORAGE_KEY, '3.3.0');
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+  it('hides banner immediately when fast cache already matches release version', () => {
+    const { platform } = createTestPlatform({ scenario: 'fresh' });
+    platform.storage.writeFastCache(WHATS_NEW_STORAGE_KEY, '3.3.0');
 
-    const { result } = renderHook(() => useWhatsNew(SAMPLE_RELEASE));
+    const { result } = renderHook(() => useWhatsNew(SAMPLE_RELEASE), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.isBannerVisible).toBe(false);
   });
 
   it('shows banner when a newer release arrives after an older seen version', () => {
-    window.localStorage.setItem(WHATS_NEW_STORAGE_KEY, '3.2.0');
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+    const { platform } = createTestPlatform({ scenario: 'fresh' });
+    platform.storage.writeFastCache(WHATS_NEW_STORAGE_KEY, '3.2.0');
 
-    const { result } = renderHook(() => useWhatsNew(SAMPLE_RELEASE));
+    const { result } = renderHook(() => useWhatsNew(SAMPLE_RELEASE), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.isBannerVisible).toBe(true);
   });
 
-  it('hydrates from chrome.storage.sync and reacts to cross-tab storage changes', async () => {
-    let storageListener:
-      | ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void)
-      | undefined;
+  it('hydrates from sync storage and reacts to cross-tab storage changes', async () => {
+    let storageListener: ((changes: StorageChangeMap, area: StorageAreaName) => void) | undefined;
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+    const base = createTestPlatform({ scenario: 'fresh' });
+    const platform = {
+      ...base.platform,
       storage: {
-        sync: {
-          get: vi.fn().mockResolvedValue({ [WHATS_NEW_STORAGE_KEY]: '3.3.0' }),
-          set: vi.fn().mockResolvedValue(undefined),
-        },
-        onChanged: {
-          addListener: vi.fn((fn) => {
-            storageListener = fn;
-          }),
-          removeListener: vi.fn(),
-        },
+        ...base.platform.storage,
+        get: vi.fn().mockResolvedValue({ [WHATS_NEW_STORAGE_KEY]: '3.3.0' }),
+        subscribe: vi.fn((fn: (changes: StorageChangeMap, area: StorageAreaName) => void) => {
+          storageListener = fn;
+          return () => {};
+        }),
       },
-    } as unknown as typeof chrome);
+    };
 
-    const { result } = renderHook(() => useWhatsNew(SAMPLE_RELEASE));
+    const { result } = renderHook(() => useWhatsNew(SAMPLE_RELEASE), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.isBannerVisible).toBe(true);
 
@@ -96,14 +85,14 @@ describe('useWhatsNew', () => {
     });
 
     expect(result.current.isBannerVisible).toBe(false);
-    expect(window.localStorage.getItem(WHATS_NEW_STORAGE_KEY)).toBe('3.3.0');
+    expect(platform.storage.readFastCache(WHATS_NEW_STORAGE_KEY)).toBe('3.3.0');
 
     act(() => {
       storageListener?.({ [WHATS_NEW_STORAGE_KEY]: { newValue: undefined } }, 'sync');
     });
 
     expect(result.current.isBannerVisible).toBe(true);
-    expect(window.localStorage.getItem(WHATS_NEW_STORAGE_KEY)).toBeNull();
+    expect(platform.storage.readFastCache(WHATS_NEW_STORAGE_KEY)).toBeNull();
 
     act(() => {
       storageListener?.({ [WHATS_NEW_STORAGE_KEY]: { newValue: '3.3.0' } }, 'sync');
@@ -121,20 +110,18 @@ describe('useWhatsNew', () => {
         }),
     );
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+    const base = createTestPlatform({ scenario: 'fresh' });
+    const platform = {
+      ...base.platform,
       storage: {
-        sync: {
-          get: syncGet,
-          set: vi.fn().mockResolvedValue(undefined),
-        },
-        onChanged: {
-          addListener: vi.fn(),
-          removeListener: vi.fn(),
-        },
+        ...base.platform.storage,
+        get: syncGet,
       },
-    } as unknown as typeof chrome);
+    };
 
-    const { result } = renderHook(() => useWhatsNew(SAMPLE_RELEASE));
+    const { result } = renderHook(() => useWhatsNew(SAMPLE_RELEASE), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     act(() => {
       result.current.dismiss();
@@ -150,9 +137,11 @@ describe('useWhatsNew', () => {
   });
 
   it('hides banner when release is null', () => {
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+    const { platform } = createTestPlatform({ scenario: 'fresh' });
 
-    const { result } = renderHook(() => useWhatsNew(null));
+    const { result } = renderHook(() => useWhatsNew(null), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.isBannerVisible).toBe(false);
     expect(result.current.release).toBeNull();

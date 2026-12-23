@@ -12,15 +12,20 @@ import {
   type SearchableBookmark,
   searchBookmarks,
 } from '../helpers/bookmark-search.ts';
-import { getBrowserInstance } from '../helpers/browser-instance.ts';
 import type { SearchIconPosition } from '../helpers/extension-settings.ts';
 import { findOpenTabForUrl, type OpenTabTarget } from '../helpers/open-tabs.ts';
+import type { OpenLinkOptions } from '../platform/types.ts';
 import type { BookmarkSpace } from '../types/BookmarkCards.ts';
 
 interface BookmarkSearchProps {
   spaces: readonly BookmarkSpace[];
   openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
-  onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
+  onSwitchToTab?: (
+    target: OpenTabTarget,
+    fallbackUrl: string,
+    title?: string,
+  ) => void | Promise<void>;
+  onOpenLink?: (url: string, options?: OpenLinkOptions) => void | Promise<void>;
   position?: SearchIconPosition;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -101,6 +106,7 @@ export function BookmarkSearch({
   spaces,
   openTabsByUrl,
   onSwitchToTab,
+  onOpenLink,
   position = 'right',
   isOpen: controlledIsOpen,
   onOpenChange,
@@ -231,9 +237,8 @@ export function BookmarkSearch({
     (result: SearchableBookmark, openInNewTab: boolean) => {
       if (openInNewTab) {
         closeSearch(false);
-        const browser = getBrowserInstance();
-        if (browser?.tabs?.create) {
-          void browser.tabs.create({ url: result.url });
+        if (onOpenLink) {
+          void onOpenLink(result.url, { newTab: true, title: result.name });
         } else {
           window.open(result.url, '_blank', 'noopener,noreferrer');
         }
@@ -243,19 +248,18 @@ export function BookmarkSearch({
       const openTab = findOpenTabForUrl(result.url, openTabsByUrl);
       if (openTab && onSwitchToTab) {
         closeSearch(false);
-        void onSwitchToTab(openTab, result.url);
+        void onSwitchToTab(openTab, result.url, result.name);
         return;
       }
 
       closeSearch(false);
-      const browser = getBrowserInstance();
-      if (browser?.tabs?.update) {
-        void browser.tabs.update({ url: result.url });
+      if (onOpenLink) {
+        void onOpenLink(result.url, { newTab: false, title: result.name });
       } else {
         window.location.assign(result.url);
       }
     },
-    [closeSearch, onSwitchToTab, openTabsByUrl],
+    [closeSearch, onOpenLink, onSwitchToTab, openTabsByUrl],
   );
 
   const handleQueryChange = (nextQuery: string) => {

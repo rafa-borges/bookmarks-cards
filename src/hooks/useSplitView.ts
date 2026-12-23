@@ -1,19 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBrowserInstance } from '../helpers/browser-instance.ts';
 import {
   DEFAULT_SPLIT_VIEW_SETTINGS,
-  isSplitViewApiSupported,
   type PausedSplitPair,
-  readSplitViewSession,
-  readSplitViewSettings,
-  SPLIT_VIEW_SESSION_KEY,
-  SPLIT_VIEW_SETTINGS_KEY,
   type SplitViewSettings,
-  sanitizeSplitViewSession,
-  sanitizeSplitViewSettings,
-  writeSplitViewSettings,
 } from '../helpers/split-view.ts';
-import { dismissPausedPairById, restorePausedPairById } from '../helpers/split-view-controller.ts';
+import { usePlatform } from '../platform/PlatformContext.tsx';
 
 export interface UseSplitViewResult {
   isSupported: boolean;
@@ -26,46 +17,27 @@ export interface UseSplitViewResult {
 }
 
 export function useSplitView(): UseSplitViewResult {
-  const browser = getBrowserInstance();
-  const isSupported = isSplitViewApiSupported(browser);
-
+  const platform = usePlatform();
+  const [isSupported, setIsSupported] = useState<boolean>(() => platform.splitView.isSupported);
   const [settings, setSettings] = useState<SplitViewSettings>(() => ({
     ...DEFAULT_SPLIT_VIEW_SETTINGS,
   }));
   const [windowId, setWindowId] = useState<number | null>(null);
   const windowIdRef = useRef<number | null>(null);
-  const [pausedPairs, setPausedPairs] = useState<PausedSplitPair[]>([]);
+  const [pausedPairs, setPausedPairs] = useState<readonly PausedSplitPair[]>([]);
 
   const refreshState = useCallback(async () => {
-    const activeBrowser = getBrowserInstance();
-    if (!activeBrowser) {
-      return;
-    }
-
     try {
-      const [nextSettings, session, currentWin] = await Promise.all([
-        readSplitViewSettings(activeBrowser),
-        readSplitViewSession(activeBrowser),
-        activeBrowser.windows?.getCurrent
-          ? activeBrowser.windows.getCurrent()
-          : Promise.resolve(undefined),
-      ]);
-
-      setSettings(nextSettings);
-
-      const resolvedWindowId = typeof currentWin?.id === 'number' ? currentWin.id : null;
-      windowIdRef.current = resolvedWindowId;
-      setWindowId(resolvedWindowId);
-
-      if (resolvedWindowId !== null) {
-        setPausedPairs(session.pausedPairs.filter((pair) => pair.windowId === resolvedWindowId));
-      } else {
-        setPausedPairs([]);
-      }
+      const snapshot = await platform.splitView.getState();
+      setIsSupported(platform.splitView.isSupported);
+      setSettings(snapshot.settings);
+      windowIdRef.current = snapshot.windowId;
+      setWindowId(snapshot.windowId);
+      setPausedPairs(snapshot.pausedPairs);
     } catch (error) {
       console.error('Failed to refresh Split View state:', error);
     }
-  }, []);
+  }, [platform]);
 
   useEffect(() => {
     let isActive = true;
@@ -78,27 +50,7 @@ export function useSplitView(): UseSplitViewResult {
 
     runRefresh();
 
-    const activeBrowser = getBrowserInstance();
-
-    const handleStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string,
-    ) => {
-      if (areaName === 'local' && SPLIT_VIEW_SETTINGS_KEY in changes) {
-        setSettings(sanitizeSplitViewSettings(changes[SPLIT_VIEW_SETTINGS_KEY]?.newValue));
-      }
-      if (SPLIT_VIEW_SESSION_KEY in changes) {
-        const nextSession = sanitizeSplitViewSession(changes[SPLIT_VIEW_SESSION_KEY]?.newValue);
-        const targetWinId = windowIdRef.current;
-        if (targetWinId !== null) {
-          setPausedPairs(nextSession.pausedPairs.filter((pair) => pair.windowId === targetWinId));
-        } else {
-          runRefresh();
-        }
-      }
-    };
-
-    activeBrowser?.storage?.onChanged?.addListener(handleStorageChange);
+    const unsubscribe = platform.splitView.subscribe(runRefresh);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -110,36 +62,40 @@ export function useSplitView(): UseSplitViewResult {
 
     return () => {
       isActive = false;
-      activeBrowser?.storage?.onChanged?.removeListener(handleStorageChange);
+      unsubscribe();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [refreshState]);
+  }, [platform, refreshState]);
 
-  const setEnabled = useCallback((enabled: boolean) => {
-    const next: SplitViewSettings = { enabled };
-    setSettings(next);
-    void writeSplitViewSettings(next).catch((error) => {
-      console.error('Failed to persist Split View settings:', error);
-    });
-  }, []);
+  const setEnabled = useCallback(
+    (enabled: boolean) => {
+      const next: SplitViewSettings = { enabled };
+      setSettings(next);
+      void platform.splitView.setEnabled(enabled).catch((error) => {
+        console.error('Failed to persist Split View settings:', error);
+      });
+    },
+    [platform],
+  );
 
   const restorePair = useCallback(
     async (pairId: string) => {
-      if (windowId === null) {
+      const targetWindowId = windowIdRef.current;
+      if (targetWindowId === null) {
         return;
       }
-      await restorePausedPairById(windowId, pairId);
+      await platform.splitView.restorePair(targetWindowId, pairId);
       await refreshState();
     },
-    [refreshState, windowId],
+    [platform, refreshState],
   );
 
   const dismissPair = useCallback(
     async (pairId: string) => {
-      await dismissPausedPairById(pairId);
+      await platform.splitView.dismissPair(pairId);
       await refreshState();
     },
-    [refreshState],
+    [platform, refreshState],
   );
 
   return {
