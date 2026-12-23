@@ -1,8 +1,11 @@
 # Safari Support
 
-https://developer.apple.com/documentation/safariservices/safari_web_extensions/converting_a_web_extension_for_safari
+Safari is currently **not supported**.
 
-- Build the project with `npm run build`
-- From the project root folder run `xcrun safari-web-extension-converter ./dist --project-location ./safari`
+Safari Web Extensions do not support core Chrome extension APIs required by **Bookmarks Cards** (notably `bookmarks` and `sessions`, as well as Chrome-specific `_favicon` and Tabs Split View APIs).
 
-As of April 2022 `bookmarks` and `sessions` are not supported by Safari, therefore there is no way to port to safari
+## Reference (if Safari adds API support in the future)
+
+- Apple conversion docs: https://developer.apple.com/documentation/safariservices/safari_web_extensions/converting_a_web_extension_for_safari
+- Build the extension with `pnpm build`
+- From the project root folder, run `xcrun safari-web-extension-converter ./.output/chrome-mv3 --project-location ./safari`
