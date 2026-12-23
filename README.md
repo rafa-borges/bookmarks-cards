@@ -2,12 +2,13 @@
 
 [![build-and-deploy](https://github.com/rafa-borges/bookmarks-cards/actions/workflows/build-and-deploy.yml/badge.svg)](https://github.com/rafa-borges/bookmarks-cards/actions/workflows/build-and-deploy.yml)
 
-This is a React TypeScript Chrome MV3 extension (built with [WXT](https://wxt.dev/)) that renders bookmarks and recently closed tabs into cards on the New Tab page, with customizable color themes and font styles.
+This is a React TypeScript Chrome MV3 extension (built with [WXT](https://wxt.dev/) and Tailwind CSS) that turns your Chrome bookmarks into scannable cards on the New Tab page—featuring Quick Bookmark Search, Spaces with per-space themes, configurable dynamic cards (Trending Content & Recently Closed), Switch to Open Tabs, local-only Bookmark Insights, Auto Split View, and customizable themes & fonts.
+
+For a full walkthrough of all features and shortcuts, see the [Getting Started & Usage Guide](docs/getting-started.md).
 
 ## TODO List
 
 - Persisted expand/collapse state for nested folders
-- Instant keyboard search/filter
 
 ## Project commands
 
@@ -20,8 +21,10 @@ pnpm publish:chrome        # Verify, zip, and submit to Chrome Web Store (API v2
 pnpm publish:chrome:init   # Interactive setup for .env.submit credentials
 pnpm publish:chrome:status # Check current Chrome Web Store review/publish status
 pnpm check                 # Lint & format check (Biome)
+pnpm check:fix             # Auto-fix lint & formatting issues (Biome)
 pnpm typecheck             # TypeScript check
-pnpm test:run              # Run Vitest unit & component tests
+pnpm test                  # Run Vitest in watch mode
+pnpm test:run              # Run Vitest unit & component tests once
 ```
 
 For Chrome Web Store API v2 setup and release instructions (local CLI and manual GitHub Actions workflow), see [`docs/publishing.md`](docs/publishing.md).
