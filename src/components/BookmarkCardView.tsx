@@ -12,7 +12,12 @@ interface BookmarkCardViewProps {
   onClick: () => void;
   unusedBookmarkIds?: ReadonlySet<string>;
   openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
-  onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
+  onSwitchToTab?: (
+    target: OpenTabTarget,
+    fallbackUrl: string,
+    title?: string,
+  ) => void | Promise<void>;
+  onOpenLink?: (url: string, title: string) => boolean | undefined;
 }
 
 export function BookmarkCardView({
@@ -23,6 +28,7 @@ export function BookmarkCardView({
   unusedBookmarkIds,
   openTabsByUrl,
   onSwitchToTab,
+  onOpenLink,
 }: BookmarkCardViewProps) {
   const cardRef = useRef<HTMLElement>(null);
 
@@ -38,6 +44,7 @@ export function BookmarkCardView({
           unusedBookmarkIds={unusedBookmarkIds}
           openTabsByUrl={openTabsByUrl}
           onSwitchToTab={onSwitchToTab}
+          onOpenLink={onOpenLink}
         />
       ) : (
         <CollapsedCardPreview
@@ -47,6 +54,7 @@ export function BookmarkCardView({
           unusedBookmarkIds={unusedBookmarkIds}
           openTabsByUrl={openTabsByUrl}
           onSwitchToTab={onSwitchToTab}
+          onOpenLink={onOpenLink}
         />
       )}
     </section>

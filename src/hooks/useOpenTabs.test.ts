@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as browserInstance from '../helpers/browser-instance.ts';
+import { createPlatformWrapper, createTestPlatform } from '../test/test-platform.tsx';
 import { useOpenTabs } from './useOpenTabs.ts';
 
 describe('useOpenTabs', () => {
@@ -12,36 +12,41 @@ describe('useOpenTabs', () => {
   it('loads open tabs on mount and refreshes when tab events fire', async () => {
     vi.useFakeTimers();
 
-    let onCreatedListener: (() => void) | undefined;
-    let onRemovedListener: (() => void) | undefined;
-
-    const query = vi
+    let tabListener: (() => void) | undefined;
+    const unsubscribe = vi.fn();
+    const queryOpenTabs = vi
       .fn()
-      .mockResolvedValueOnce([{ id: 1, windowId: 10, url: 'https://first.example.com/' }])
-      .mockResolvedValueOnce([
-        { id: 1, windowId: 10, url: 'https://first.example.com/' },
-        { id: 2, windowId: 10, url: 'https://second.example.com/' },
-      ]);
+      .mockResolvedValueOnce({
+        tabs: [{ id: 1, windowId: 10, url: 'https://first.example.com/' }],
+        currentWindowId: 10,
+      })
+      .mockResolvedValueOnce({
+        tabs: [
+          { id: 1, windowId: 10, url: 'https://first.example.com/' },
+          { id: 2, windowId: 10, url: 'https://second.example.com/' },
+        ],
+        currentWindowId: 10,
+      });
 
-    const addCreated = vi.fn((fn: () => void) => {
-      onCreatedListener = fn;
-    });
-    const removeCreated = vi.fn();
-    const addRemoved = vi.fn((fn: () => void) => {
-      onRemovedListener = fn;
-    });
-    const removeRemoved = vi.fn();
-
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      tabs: {
-        query,
-        getCurrent: vi.fn().mockResolvedValue({ id: 50, windowId: 10 }),
-        onCreated: { addListener: addCreated, removeListener: removeCreated },
-        onRemoved: { addListener: addRemoved, removeListener: removeRemoved },
+    const { platform } = createTestPlatform({
+      overrides: {
+        tabs: {
+          interceptPlainLinkClicks: false,
+          queryOpenTabs,
+          subscribe: vi.fn((fn: () => void) => {
+            tabListener = fn;
+            return unsubscribe;
+          }),
+          openLink: vi.fn(),
+          openGroup: vi.fn(),
+          switchToTab: vi.fn(),
+        },
       },
-    } as unknown as typeof chrome);
+    });
 
-    const { result, unmount } = renderHook(() => useOpenTabs());
+    const { result, unmount } = renderHook(() => useOpenTabs(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     await act(async () => {
       await Promise.resolve();
@@ -51,8 +56,8 @@ describe('useOpenTabs', () => {
     expect(result.current.has('https://second.example.com/')).toBe(false);
 
     act(() => {
-      onCreatedListener?.();
-      onRemovedListener?.();
+      tabListener?.();
+      tabListener?.();
     });
 
     await act(async () => {
@@ -63,7 +68,6 @@ describe('useOpenTabs', () => {
     expect(result.current.get('https://second.example.com/')).toEqual({ tabId: 2, windowId: 10 });
 
     unmount();
-    expect(removeCreated).toHaveBeenCalledWith(onCreatedListener);
-    expect(removeRemoved).toHaveBeenCalledWith(onRemovedListener);
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 });

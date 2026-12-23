@@ -77,6 +77,7 @@ describe('bookmark-match', () => {
       'https://docs.example.com/guide',
       'Guide',
       lookup,
+      (url) => `favicon:${url}`,
     );
     expect(resolvedUnbookmarked.title).toBe('Guide');
     expect(resolvedUnbookmarked.bookmark).toBeUndefined();

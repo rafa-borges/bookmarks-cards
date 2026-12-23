@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as browserInstance from '../helpers/browser-instance.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createPlatformWrapper, createTestPlatform } from '../test/test-platform.tsx';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 import { INSIGHTS_DIM_KEY, useBookmarkInsights } from './useBookmarkInsights.ts';
 import type { UseHistoryPermissionResult } from './useHistoryPermission.ts';
@@ -27,33 +27,30 @@ function createSharedPermission(hasHistoryPermission: boolean): UseHistoryPermis
 }
 
 describe('useBookmarkInsights', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it('defaults dimUnusedOnCards to false when nothing is stored, even after history permission is granted', async () => {
-    const storageGet = vi.fn().mockResolvedValue({});
-    const historySearch = vi.fn().mockResolvedValue([
-      {
-        id: 'h1',
-        url: 'https://docs.example.com',
-        title: 'Docs',
-        visitCount: 5,
-        lastVisitTime: Date.now(),
+    const { platform } = createTestPlatform({
+      seed: {
+        hasHistoryPermission: true,
+        history: [
+          {
+            id: 'h1',
+            url: 'https://docs.example.com',
+            title: 'Docs',
+            visitCount: 5,
+            lastVisitTime: Date.now(),
+            visitTimes: [Date.now()],
+          },
+        ],
       },
-    ]);
+    });
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      history: { search: historySearch },
-      storage: { local: { get: storageGet, set: vi.fn().mockResolvedValue(undefined) } },
-    } as unknown as typeof chrome);
-
-    const { result } = renderHook(() =>
-      useBookmarkInsights(sampleCards, sampleCards, createSharedPermission(true)),
+    const { result } = renderHook(
+      () => useBookmarkInsights(sampleCards, sampleCards, createSharedPermission(true)),
+      { wrapper: createPlatformWrapper(platform) },
     );
 
     expect(result.current.dimUnusedOnCards).toBe(false);
@@ -66,16 +63,15 @@ describe('useBookmarkInsights', () => {
     expect(result.current.dimUnusedOnCards).toBe(false);
   });
 
-  it('persists explicit dimUnusedOnCards=true to localStorage and chrome.storage.local and restores it on reload', async () => {
-    const storageSet = vi.fn().mockResolvedValue(undefined);
-    const storageGet = vi.fn().mockResolvedValue({ [INSIGHTS_DIM_KEY]: true });
+  it('persists explicit dimUnusedOnCards=true to storage and restores it on reload', async () => {
+    const { platform } = createTestPlatform({
+      seed: { hasHistoryPermission: false },
+    });
+    const setSpy = vi.spyOn(platform.storage, 'set');
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      storage: { local: { get: vi.fn().mockResolvedValue({}), set: storageSet } },
-    } as unknown as typeof chrome);
-
-    const { result, unmount } = renderHook(() =>
-      useBookmarkInsights(sampleCards, sampleCards, createSharedPermission(false)),
+    const { result, unmount } = renderHook(
+      () => useBookmarkInsights(sampleCards, sampleCards, createSharedPermission(false)),
+      { wrapper: createPlatformWrapper(platform) },
     );
 
     expect(result.current.dimUnusedOnCards).toBe(false);
@@ -85,19 +81,17 @@ describe('useBookmarkInsights', () => {
     });
 
     expect(result.current.dimUnusedOnCards).toBe(true);
-    expect(JSON.parse(window.localStorage.getItem(INSIGHTS_DIM_KEY) ?? 'null')).toBe(true);
-    expect(storageSet).toHaveBeenCalledWith({ [INSIGHTS_DIM_KEY]: true });
+    expect(JSON.parse(platform.storage.readFastCache(INSIGHTS_DIM_KEY) ?? 'null')).toBe(true);
+    expect(setSpy).toHaveBeenCalledWith('local', { [INSIGHTS_DIM_KEY]: true });
 
     unmount();
 
-    // Hydrates true from chrome.storage.local even if localStorage was cleared
-    window.localStorage.clear();
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      storage: { local: { get: storageGet, set: storageSet } },
-    } as unknown as typeof chrome);
+    // Hydrates true from async local storage even if fast cache was cleared
+    platform.storage.removeFastCache(INSIGHTS_DIM_KEY);
 
-    const { result: rehydrated } = renderHook(() =>
-      useBookmarkInsights(sampleCards, sampleCards, createSharedPermission(false)),
+    const { result: rehydrated } = renderHook(
+      () => useBookmarkInsights(sampleCards, sampleCards, createSharedPermission(false)),
+      { wrapper: createPlatformWrapper(platform) },
     );
 
     await waitFor(() => {

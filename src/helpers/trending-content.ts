@@ -1,7 +1,12 @@
+import type {
+  HistoryItemRecord,
+  HistoryProvider,
+  HistoryQuery,
+  HistoryVisitRecord,
+} from '../platform/types.ts';
 import type { BookmarkCard, BookmarkCardItem, BookmarkSpace } from '../types/BookmarkCards.ts';
 import { DAY_MS } from './bookmark-insights.ts';
 import { type BookmarkLookup, resolveBookmarkedLink } from './bookmark-match.ts';
-import { getBrowserInstance } from './browser-instance.ts';
 import { cardItemTitle } from './card-item-title.ts';
 import {
   DEFAULT_EXTENSION_SETTINGS,
@@ -23,12 +28,10 @@ export interface LoadTrendingContentOptions {
   readonly now?: number;
   readonly bookmarkLookup?: BookmarkLookup;
   readonly excludedNormalizedUrls?: ReadonlySet<string>;
-  readonly searchHistory?: (
-    query: chrome.history.HistoryQuery,
-  ) => Promise<chrome.history.HistoryItem[]>;
-  readonly getVisits?:
-    | ((details: chrome.history.UrlDetails) => Promise<chrome.history.VisitItem[]>)
-    | undefined;
+  readonly historyProvider?: Pick<HistoryProvider, 'search' | 'getVisits'>;
+  readonly searchHistory?: (query: HistoryQuery) => Promise<readonly HistoryItemRecord[]>;
+  readonly getVisits?: ((url: string) => Promise<readonly HistoryVisitRecord[]>) | undefined;
+  readonly getFaviconUrl?: (pageUrl: string) => string;
 }
 
 interface RawHistoryCandidate {
@@ -70,24 +73,23 @@ function formatVisitTooltip(visitCount: number): string {
 export async function loadTrendingContentCard(
   options: LoadTrendingContentOptions = {},
 ): Promise<BookmarkCard | null> {
-  const browser = options.searchHistory ? undefined : getBrowserInstance();
+  const historyProvider = options.historyProvider;
   const searchHistory =
     options.searchHistory ??
-    (browser?.history?.search
-      ? (query: chrome.history.HistoryQuery) => browser.history.search(query)
-      : undefined);
+    (historyProvider ? (query: HistoryQuery) => historyProvider.search(query) : undefined);
 
   if (!searchHistory) {
     return null;
   }
 
+  const providerGetVisits = historyProvider?.getVisits;
   const getVisits =
     'getVisits' in options
       ? options.getVisits
       : options.searchHistory
         ? undefined
-        : browser?.history?.getVisits
-          ? (details: chrome.history.UrlDetails) => browser.history.getVisits(details)
+        : providerGetVisits
+          ? (url: string) => providerGetVisits(url)
           : undefined;
 
   const limit = clampTrendingLimit(options.limit);
@@ -144,7 +146,7 @@ export async function loadTrendingContentCard(
       const batchResults = await Promise.all(
         batch.map(async (candidate): Promise<CountedHistoryCandidate> => {
           try {
-            const visits = await getVisits({ url: candidate.url });
+            const visits = await getVisits(candidate.url);
             let recentCount = 0;
             let latestVisitTime = 0;
 
@@ -225,6 +227,7 @@ export async function loadTrendingContentCard(
         entry.url,
         entry.title || getDomain(entry.url),
         options.bookmarkLookup,
+        options.getFaviconUrl,
       );
       return {
         ...entry,

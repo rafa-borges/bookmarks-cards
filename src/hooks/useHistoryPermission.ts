@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getBrowserInstance } from '../helpers/browser-instance.ts';
+import { usePlatform } from '../platform/PlatformContext.tsx';
 
 export interface UseHistoryPermissionOptions {
   readonly enabled?: boolean;
@@ -12,17 +12,14 @@ export interface UseHistoryPermissionResult {
   readonly revokeHistoryPermission: () => Promise<void>;
 }
 
-const HISTORY_PERMISSIONS_REQUEST: chrome.permissions.Permissions = {
-  permissions: ['history'],
-};
-
 export function useHistoryPermission(
   options: UseHistoryPermissionOptions = {},
 ): UseHistoryPermissionResult {
   const { enabled = true } = options;
+  const platform = usePlatform();
   const [hasHistoryPermission, setHasHistoryPermission] = useState(false);
 
-  const isHistoryApiAvailable = Boolean(getBrowserInstance()?.permissions?.request);
+  const isHistoryApiAvailable = platform.history.isAvailable;
 
   useEffect(() => {
     if (!enabled) {
@@ -30,51 +27,35 @@ export function useHistoryPermission(
     }
 
     let isActive = true;
-    const browser = getBrowserInstance();
 
-    if (browser?.permissions?.contains) {
-      void Promise.resolve(browser.permissions.contains(HISTORY_PERMISSIONS_REQUEST))
-        .then((granted) => {
-          if (isActive) {
-            setHasHistoryPermission(Boolean(granted));
-          }
-        })
-        .catch((error) => {
-          console.error('Failed to check history permission:', error);
-        });
-    }
+    void Promise.resolve(platform.history.hasPermission())
+      .then((granted) => {
+        if (isActive) {
+          setHasHistoryPermission(Boolean(granted));
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to check history permission:', error);
+      });
 
-    const handlePermissionsAdded = (permissions: chrome.permissions.Permissions) => {
-      if (permissions.permissions?.includes('history')) {
-        setHasHistoryPermission(true);
-      }
-    };
-
-    const handlePermissionsRemoved = (permissions: chrome.permissions.Permissions) => {
-      if (permissions.permissions?.includes('history')) {
-        setHasHistoryPermission(false);
-      }
-    };
-
-    browser?.permissions?.onAdded?.addListener(handlePermissionsAdded);
-    browser?.permissions?.onRemoved?.addListener(handlePermissionsRemoved);
+    const unsubscribe = platform.history.subscribePermission((granted) => {
+      setHasHistoryPermission(Boolean(granted));
+    });
 
     return () => {
       isActive = false;
-      browser?.permissions?.onAdded?.removeListener(handlePermissionsAdded);
-      browser?.permissions?.onRemoved?.removeListener(handlePermissionsRemoved);
+      unsubscribe();
     };
-  }, [enabled]);
+  }, [enabled, platform]);
 
-  // Must invoke permissions.request synchronously inside the user click turn (no await before it)
+  // Must invoke history.requestPermission synchronously inside the user click turn (no await before it)
   const requestHistoryPermission = useCallback((): Promise<boolean> => {
-    const browser = getBrowserInstance();
-    if (!browser?.permissions?.request) {
+    if (!platform.history.isAvailable) {
       return Promise.resolve(false);
     }
 
     try {
-      return Promise.resolve(browser.permissions.request(HISTORY_PERMISSIONS_REQUEST))
+      return Promise.resolve(platform.history.requestPermission())
         .then((granted) => {
           const isGranted = Boolean(granted);
           setHasHistoryPermission(isGranted);
@@ -88,23 +69,22 @@ export function useHistoryPermission(
       console.error('Failed to request history permission:', error);
       return Promise.resolve(false);
     }
-  }, []);
+  }, [platform]);
 
   const revokeHistoryPermission = useCallback(async (): Promise<void> => {
-    const browser = getBrowserInstance();
-    if (!browser?.permissions?.remove) {
+    if (!platform.history.isAvailable) {
       return;
     }
 
     try {
-      const removed = await browser.permissions.remove(HISTORY_PERMISSIONS_REQUEST);
+      const removed = await platform.history.revokePermission();
       if (removed) {
         setHasHistoryPermission(false);
       }
     } catch (error) {
       console.error('Failed to revoke history permission:', error);
     }
-  }, []);
+  }, [platform]);
 
   return {
     hasHistoryPermission,

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BookmarkCard, BookmarkSpace } from '../types/BookmarkCards.ts';
 import { DAY_MS } from './bookmark-insights.ts';
 import { buildBookmarkLookup, buildNormalizedUrlSet } from './bookmark-match.ts';
-import * as browserInstance from './browser-instance.ts';
 import {
   GET_VISITS_BATCH_SIZE,
   insertTrendingCard,
@@ -14,6 +13,7 @@ import {
 } from './trending-content.ts';
 
 const NOW = Date.UTC(2026, 11, 16, 12, 0, 0);
+const testFavicon = (url: string) => `favicon:${url}`;
 
 describe('loadTrendingContentCard', () => {
   afterEach(() => {
@@ -45,29 +45,30 @@ describe('loadTrendingContentCard', () => {
       },
     ]);
 
-    const getVisits = vi.fn().mockImplementation(async ({ url }: { url: string }) => {
+    const getVisits = vi.fn().mockImplementation(async (url: string) => {
       if (url === 'https://legacy.example.com/app') {
         return [
-          { id: 'v1', visitTime: NOW - 2 * DAY_MS },
-          { id: 'v2', visitTime: NOW - 20 * DAY_MS },
-          { id: 'v3', visitTime: NOW - 45 * DAY_MS },
+          { visitTime: NOW - 2 * DAY_MS },
+          { visitTime: NOW - 20 * DAY_MS },
+          { visitTime: NOW - 45 * DAY_MS },
         ];
       }
       if (url === 'https://hot.example.com/dashboard') {
         return [
-          { id: 'v4', visitTime: NOW - 1 * DAY_MS },
-          { id: 'v5', visitTime: NOW - 3 * DAY_MS },
-          { id: 'v6', visitTime: NOW - 6 * DAY_MS },
-          { id: 'v7', visitTime: NOW - 10 * DAY_MS }, // Exact cutoff boundary counts
-          { id: 'v8', visitTime: NOW - 10 * DAY_MS - 1 }, // Just outside cutoff
+          { visitTime: NOW - 1 * DAY_MS },
+          { visitTime: NOW - 3 * DAY_MS },
+          { visitTime: NOW - 6 * DAY_MS },
+          { visitTime: NOW - 10 * DAY_MS }, // Exact cutoff boundary counts
+          { visitTime: NOW - 10 * DAY_MS - 1 }, // Just outside cutoff
         ];
       }
-      return [{ id: 'v9', visitTime: NOW - 15 * DAY_MS }];
+      return [{ visitTime: NOW - 15 * DAY_MS }];
     });
 
     const card = await loadTrendingContentCard({
       searchHistory,
       getVisits,
+      getFaviconUrl: testFavicon,
       now: NOW,
       limit: 10,
     });
@@ -89,7 +90,7 @@ describe('loadTrendingContentCard', () => {
         id: 'trending-https://hot.example.com/dashboard',
         name: 'Hot Dashboard',
         url: 'https://hot.example.com/dashboard',
-        icon: 'chrome-extension://test-extension-id/_favicon/?pageUrl=https%3A%2F%2Fhot.example.com%2Fdashboard&size=32',
+        icon: 'favicon:https://hot.example.com/dashboard',
         badge: '4',
         tooltip: '4 visits in the last 10 days',
       },
@@ -97,7 +98,7 @@ describe('loadTrendingContentCard', () => {
         id: 'trending-https://legacy.example.com/app',
         name: 'Legacy App',
         url: 'https://legacy.example.com/app',
-        icon: 'chrome-extension://test-extension-id/_favicon/?pageUrl=https%3A%2F%2Flegacy.example.com%2Fapp&size=32',
+        icon: 'favicon:https://legacy.example.com/app',
         badge: '1',
         tooltip: '1 visit in the last 10 days',
       },
@@ -157,21 +158,18 @@ describe('loadTrendingContentCard', () => {
       },
     ]);
 
-    const getVisits = vi.fn().mockImplementation(async ({ url }: { url: string }) => {
+    const getVisits = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('week')) {
-        return [
-          { id: 'a1', visitTime: NOW - 3 * DAY_MS },
-          { id: 'a2', visitTime: NOW - 4 * DAY_MS },
-        ];
+        return [{ visitTime: NOW - 3 * DAY_MS }, { visitTime: NOW - 4 * DAY_MS }];
       }
       if (url.includes('day')) {
         return [
-          { id: 'b1', visitTime: NOW - 1 * DAY_MS },
-          { id: 'b2', visitTime: NOW - 2 * DAY_MS },
-          { id: 'b3', visitTime: NOW - 5 * DAY_MS },
+          { visitTime: NOW - 1 * DAY_MS },
+          { visitTime: NOW - 2 * DAY_MS },
+          { visitTime: NOW - 5 * DAY_MS },
         ];
       }
-      return [{ id: 'c1', visitTime: NOW - 2 * DAY_MS }];
+      return [{ visitTime: NOW - 2 * DAY_MS }];
     });
 
     const card = await loadTrendingContentCard({
@@ -302,12 +300,12 @@ describe('loadTrendingContentCard', () => {
     expect(maxInFlight).toBeLessThanOrEqual(GET_VISITS_BATCH_SIZE);
     expect(card?.items).toHaveLength(5);
     // Highest lifetime visitCount items were prioritized while lowest-count items were excluded
-    const queriedUrls = new Set(getVisits.mock.calls.map(([details]) => details.url));
+    const queriedUrls = new Set(getVisits.mock.calls.map(([url]) => url));
     expect(queriedUrls.has(`https://batch-${totalItems - 1}.example.com`)).toBe(true);
     expect(queriedUrls.has('https://batch-0.example.com')).toBe(false);
   });
 
-  it('uses browser.history from getBrowserInstance when searchHistory is not provided', async () => {
+  it('uses injected historyProvider when searchHistory is not provided', async () => {
     const search = vi.fn().mockResolvedValue([
       {
         id: '1',
@@ -318,23 +316,19 @@ describe('loadTrendingContentCard', () => {
       },
     ]);
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      runtime: {
-        getURL: (path: string) => `chrome-extension://test-id${path}`,
-      },
-      history: {
-        search,
-      },
-    } as unknown as typeof chrome);
-
-    const card = await loadTrendingContentCard({ now: NOW, limit: 5 });
+    const card = await loadTrendingContentCard({
+      historyProvider: { search },
+      getFaviconUrl: testFavicon,
+      now: NOW,
+      limit: 5,
+    });
 
     expect(search).toHaveBeenCalledOnce();
     expect(card?.items).toHaveLength(1);
     expect(card?.items[0]).toMatchObject({
       name: 'org/repo',
       badge: '12',
-      icon: 'chrome-extension://test-id/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2Forg%2Frepo&size=32',
+      icon: 'favicon:https://github.com/org/repo',
     });
   });
 
@@ -348,7 +342,7 @@ describe('loadTrendingContentCard', () => {
           id: 'k1',
           name: 'Gmail',
           url: 'https://mail.google.com/mail/u/0/',
-          icon: 'chrome-extension://test-extension-id/_favicon/?pageUrl=gmail',
+          icon: 'icon://gmail',
         },
       ],
     };
@@ -361,7 +355,7 @@ describe('loadTrendingContentCard', () => {
           id: 'b1',
           name: 'Workday Portal',
           url: 'https://www.myworkday.com/deliveryhero/d/home.htmld',
-          icon: 'chrome-extension://test-extension-id/_favicon/?pageUrl=workday',
+          icon: 'icon://workday',
         },
       ],
     };
@@ -400,26 +394,20 @@ describe('loadTrendingContentCard', () => {
       },
     ]);
 
-    const getVisits = vi.fn().mockImplementation(async ({ url }: { url: string }) => {
+    const getVisits = vi.fn().mockImplementation(async (url: string) => {
       if (url.includes('1422')) {
-        return [
-          { id: 'w1', visitTime: NOW - 2000 },
-          { id: 'w2', visitTime: NOW - 4000 },
-        ];
+        return [{ visitTime: NOW - 2000 }, { visitTime: NOW - 4000 }];
       }
       if (url.includes('158872')) {
-        return [
-          { id: 'w3', visitTime: NOW - 1500 },
-          { id: 'w4', visitTime: NOW - 2500 },
-          { id: 'w5', visitTime: NOW - 3500 },
-        ];
+        return [{ visitTime: NOW - 1500 }, { visitTime: NOW - 2500 }, { visitTime: NOW - 3500 }];
       }
-      return [{ id: 'd1', visitTime: NOW - 3000 }];
+      return [{ visitTime: NOW - 3000 }];
     });
 
     const card = await loadTrendingContentCard({
       searchHistory,
       getVisits,
+      getFaviconUrl: testFavicon,
       now: NOW,
       limit: 2,
       bookmarkLookup,
@@ -427,12 +415,12 @@ describe('loadTrendingContentCard', () => {
     });
 
     // Key Link was filtered out before getVisits and before slicing to limit=2
-    expect(getVisits).not.toHaveBeenCalledWith({ url: 'https://mail.google.com/mail/u/0/#inbox' });
+    expect(getVisits).not.toHaveBeenCalledWith('https://mail.google.com/mail/u/0/#inbox');
     expect(card?.items).toHaveLength(2);
     expect(card?.items[0]).toMatchObject({
       id: 'trending-https://myworkday.com/deliveryhero',
       name: 'Workday Portal',
-      icon: 'chrome-extension://test-extension-id/_favicon/?pageUrl=workday',
+      icon: 'icon://workday',
       badge: '5',
     });
     expect(card?.items[1]).toMatchObject({

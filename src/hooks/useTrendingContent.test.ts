@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as browserInstance from '../helpers/browser-instance.ts';
 import * as trendingHelper from '../helpers/trending-content.ts';
+import { createPlatformWrapper, createTestPlatform } from '../test/test-platform.tsx';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 import { TRENDING_REFRESH_DEBOUNCE_MS, useTrendingContent } from './useTrendingContent.ts';
 
@@ -29,32 +29,31 @@ describe('useTrendingContent', () => {
 
   it('does not load history or attach listeners when disabled or missing permission', () => {
     const loadSpy = vi.spyOn(trendingHelper, 'loadTrendingContentCard');
-    const addVisited = vi.fn();
-    const addRemoved = vi.fn();
-
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      history: {
-        onVisited: { addListener: addVisited, removeListener: vi.fn() },
-        onVisitRemoved: { addListener: addRemoved, removeListener: vi.fn() },
-      },
-    } as unknown as typeof chrome);
+    const subscribeHistory = vi.fn(() => () => {});
+    const base = createTestPlatform();
+    const platform = {
+      ...base.platform,
+      history: { ...base.platform.history, subscribeHistory },
+    };
 
     const { result, rerender } = renderHook(
       ({ enabled, hasHistoryPermission }) =>
         useTrendingContent({ enabled, limit: 10, hasHistoryPermission }),
-      { initialProps: { enabled: false, hasHistoryPermission: true } },
+      {
+        initialProps: { enabled: false, hasHistoryPermission: true },
+        wrapper: createPlatformWrapper(platform),
+      },
     );
 
     expect(result.current.trendingCard).toBeNull();
     expect(loadSpy).not.toHaveBeenCalled();
-    expect(addVisited).not.toHaveBeenCalled();
-    expect(addRemoved).not.toHaveBeenCalled();
+    expect(subscribeHistory).not.toHaveBeenCalled();
 
     rerender({ enabled: true, hasHistoryPermission: false });
 
     expect(result.current.trendingCard).toBeNull();
     expect(loadSpy).not.toHaveBeenCalled();
-    expect(addVisited).not.toHaveBeenCalled();
+    expect(subscribeHistory).not.toHaveBeenCalled();
   });
 
   it('loads asynchronously when enabled with permission, clears immediately on disable/revoke, and ignores stale results', async () => {
@@ -76,19 +75,22 @@ describe('useTrendingContent', () => {
           }),
       );
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+    const { platform } = createTestPlatform();
 
     const { result, rerender } = renderHook(
       ({ enabled, limit, hasHistoryPermission }) =>
         useTrendingContent({ enabled, limit, hasHistoryPermission }),
-      { initialProps: { enabled: true, limit: 5, hasHistoryPermission: true } },
+      {
+        initialProps: { enabled: true, limit: 5, hasHistoryPermission: true },
+        wrapper: createPlatformWrapper(platform),
+      },
     );
 
-    expect(loadSpy).toHaveBeenCalledWith({ limit: 5 });
+    expect(loadSpy).toHaveBeenCalledWith(expect.objectContaining({ limit: 5 }));
 
     // Trigger a newer request with limit: 10 before the first resolves
     rerender({ enabled: true, limit: 10, hasHistoryPermission: true });
-    expect(loadSpy).toHaveBeenCalledWith({ limit: 10 });
+    expect(loadSpy).toHaveBeenCalledWith(expect.objectContaining({ limit: 10 }));
 
     // Resolve second request first, then stale first request
     await act(async () => {
@@ -106,30 +108,22 @@ describe('useTrendingContent', () => {
     expect(result.current.trendingCard).toBeNull();
   });
 
-  it('subscribes to history.onVisited and history.onVisitRemoved with debounce while active', async () => {
+  it('subscribes to history changes with debounce while active', async () => {
     vi.useFakeTimers();
 
-    let visitedListener: (() => void) | null = null;
-    let removedListener: (() => void) | null = null;
-    const removeVisited = vi.fn();
-    const removeRemoved = vi.fn();
-
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+    let historyListener: (() => void) | null = null;
+    const unsubscribe = vi.fn();
+    const base = createTestPlatform();
+    const platform = {
+      ...base.platform,
       history: {
-        onVisited: {
-          addListener: vi.fn((fn: () => void) => {
-            visitedListener = fn;
-          }),
-          removeListener: removeVisited,
-        },
-        onVisitRemoved: {
-          addListener: vi.fn((fn: () => void) => {
-            removedListener = fn;
-          }),
-          removeListener: removeRemoved,
-        },
+        ...base.platform.history,
+        subscribeHistory: vi.fn((fn: () => void) => {
+          historyListener = fn;
+          return unsubscribe;
+        }),
       },
-    } as unknown as typeof chrome);
+    };
 
     const loadSpy = vi
       .spyOn(trendingHelper, 'loadTrendingContentCard')
@@ -137,8 +131,9 @@ describe('useTrendingContent', () => {
       .mockResolvedValueOnce(createCard(['After Visit']))
       .mockResolvedValueOnce(createCard(['After Removal']));
 
-    const { result, unmount } = renderHook(() =>
-      useTrendingContent({ enabled: true, limit: 10, hasHistoryPermission: true }),
+    const { result, unmount } = renderHook(
+      () => useTrendingContent({ enabled: true, limit: 10, hasHistoryPermission: true }),
+      { wrapper: createPlatformWrapper(platform) },
     );
 
     await act(async () => {
@@ -147,10 +142,10 @@ describe('useTrendingContent', () => {
     expect(result.current.trendingCard?.items[0]?.name).toBe('Initial');
     expect(loadSpy).toHaveBeenCalledTimes(1);
 
-    // Burst of visited events should debounce to a single refresh after 500ms
+    // Burst of history events should debounce to a single refresh after 500ms
     act(() => {
-      visitedListener?.();
-      visitedListener?.();
+      historyListener?.();
+      historyListener?.();
       vi.advanceTimersByTime(TRENDING_REFRESH_DEBOUNCE_MS - 1);
     });
     expect(loadSpy).toHaveBeenCalledTimes(1);
@@ -162,9 +157,9 @@ describe('useTrendingContent', () => {
     expect(loadSpy).toHaveBeenCalledTimes(2);
     expect(result.current.trendingCard?.items[0]?.name).toBe('After Visit');
 
-    // Visit removal also triggers debounced refresh
+    // Subsequent event also triggers debounced refresh
     await act(async () => {
-      removedListener?.();
+      historyListener?.();
       vi.advanceTimersByTime(TRENDING_REFRESH_DEBOUNCE_MS);
       await Promise.resolve();
     });
@@ -172,17 +167,17 @@ describe('useTrendingContent', () => {
     expect(result.current.trendingCard?.items[0]?.name).toBe('After Removal');
 
     unmount();
-    expect(removeVisited).toHaveBeenCalledOnce();
-    expect(removeRemoved).toHaveBeenCalledOnce();
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
   it('recovers gracefully if loadTrendingContentCard rejects', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(trendingHelper, 'loadTrendingContentCard').mockRejectedValue(new Error('history err'));
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+    const { platform } = createTestPlatform();
 
-    const { result } = renderHook(() =>
-      useTrendingContent({ enabled: true, limit: 10, hasHistoryPermission: true }),
+    const { result } = renderHook(
+      () => useTrendingContent({ enabled: true, limit: 10, hasHistoryPermission: true }),
+      { wrapper: createPlatformWrapper(platform) },
     );
 
     await waitFor(() => {

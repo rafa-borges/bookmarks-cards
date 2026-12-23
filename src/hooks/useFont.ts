@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getBrowserInstance } from '../helpers/browser-instance.ts';
+import { usePlatform } from '../platform/PlatformContext.tsx';
+import type { StorageAreaName, StorageChangeMap, StorageProvider } from '../platform/types.ts';
 import {
   applyFontToDocument,
   DEFAULT_FONT_ID,
@@ -8,25 +9,19 @@ import {
   isFontId,
 } from '../themes/fonts.ts';
 
-function readLocalFont(): FontId {
+function readFastFont(storage?: Pick<StorageProvider, 'readFastCache'>): FontId {
   try {
-    const stored = window.localStorage.getItem(FONT_STORAGE_KEY);
+    const stored = storage
+      ? storage.readFastCache(FONT_STORAGE_KEY)
+      : window.localStorage.getItem(FONT_STORAGE_KEY);
     return isFontId(stored) ? stored : DEFAULT_FONT_ID;
   } catch {
     return DEFAULT_FONT_ID;
   }
 }
 
-function writeLocalFont(fontId: FontId): void {
-  try {
-    window.localStorage.setItem(FONT_STORAGE_KEY, fontId);
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-}
-
-export function initFontSync(): FontId {
-  const initialFont = readLocalFont();
+export function initFontSync(storage?: Pick<StorageProvider, 'readFastCache'>): FontId {
+  const initialFont = readFastFont(storage);
   applyFontToDocument(initialFont);
   return initialFont;
 }
@@ -37,78 +32,74 @@ interface UseFontResult {
 }
 
 export function useFont(): UseFontResult {
-  const [font, setFontState] = useState<FontId>(() => initFontSync());
+  const { storage } = usePlatform();
+  const [font, setFontState] = useState<FontId>(() => initFontSync(storage));
 
-  const applyAndStore = useCallback((nextFont: FontId) => {
-    setFontState(nextFont);
-    applyFontToDocument(nextFont);
-    writeLocalFont(nextFont);
-  }, []);
+  const applyAndStore = useCallback(
+    (nextFont: FontId) => {
+      setFontState(nextFont);
+      applyFontToDocument(nextFont);
+      storage.writeFastCache(FONT_STORAGE_KEY, nextFont);
+    },
+    [storage],
+  );
 
   const setFont = useCallback(
     (nextFont: FontId) => {
       applyAndStore(nextFont);
 
-      const browser = getBrowserInstance();
-      if (browser?.storage?.sync?.set) {
-        void Promise.resolve(browser.storage.sync.set({ [FONT_STORAGE_KEY]: nextFont })).catch(
-          (error) => {
-            console.error('Failed to persist font to chrome.storage.sync:', error);
-          },
-        );
-      }
+      void storage.set('sync', { [FONT_STORAGE_KEY]: nextFont }).catch((error) => {
+        console.error('Failed to persist font to storage:', error);
+      });
     },
-    [applyAndStore],
+    [applyAndStore, storage],
   );
 
   useEffect(() => {
     let isActive = true;
-    const browser = getBrowserInstance();
 
-    if (browser?.storage?.sync?.get) {
-      void Promise.resolve(browser.storage.sync.get(FONT_STORAGE_KEY))
-        .then((result) => {
-          if (!isActive) {
-            return;
-          }
-          const syncedFont = result?.[FONT_STORAGE_KEY];
-          if (isFontId(syncedFont)) {
-            applyAndStore(syncedFont);
-          }
-        })
-        .catch((error) => {
-          console.error('Failed to read font from chrome.storage.sync:', error);
-        });
-    }
+    const cachedFont = initFontSync(storage);
+    setFontState(cachedFont);
 
-    const handleChromeStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string,
-    ) => {
-      if (areaName !== 'sync') {
-        return;
+    void storage
+      .get('sync', FONT_STORAGE_KEY)
+      .then((result) => {
+        if (!isActive) {
+          return;
+        }
+        const syncedFont = result?.[FONT_STORAGE_KEY];
+        if (isFontId(syncedFont)) {
+          applyAndStore(syncedFont);
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to read font from storage:', error);
+      });
+
+    const unsubscribeStorage = storage.subscribe(
+      (changes: StorageChangeMap, areaName: StorageAreaName) => {
+        if (areaName !== 'sync') {
+          return;
+        }
+        const nextValue = changes[FONT_STORAGE_KEY]?.newValue;
+        if (isFontId(nextValue)) {
+          applyAndStore(nextValue);
+        }
+      },
+    );
+
+    const unsubscribeFastCache = storage.subscribeFastCache((key, newValue) => {
+      if (key === FONT_STORAGE_KEY && isFontId(newValue)) {
+        applyAndStore(newValue);
       }
-      const nextValue = changes[FONT_STORAGE_KEY]?.newValue;
-      if (isFontId(nextValue)) {
-        applyAndStore(nextValue);
-      }
-    };
-
-    const handleWindowStorage = (event: StorageEvent) => {
-      if (event.key === FONT_STORAGE_KEY && isFontId(event.newValue)) {
-        applyAndStore(event.newValue);
-      }
-    };
-
-    browser?.storage?.onChanged?.addListener(handleChromeStorageChange);
-    window.addEventListener('storage', handleWindowStorage);
+    });
 
     return () => {
       isActive = false;
-      browser?.storage?.onChanged?.removeListener(handleChromeStorageChange);
-      window.removeEventListener('storage', handleWindowStorage);
+      unsubscribeStorage();
+      unsubscribeFastCache();
     };
-  }, [applyAndStore]);
+  }, [applyAndStore, storage]);
 
   return { font, setFont };
 }

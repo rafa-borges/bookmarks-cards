@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as browserInstance from '../helpers/browser-instance.ts';
+import type { StorageAreaName, StorageChangeMap } from '../platform/types.ts';
+import { createPlatformWrapper, createTestPlatform } from '../test/test-platform.tsx';
 import { DEFAULT_THEME_ID, SPACE_THEMES_STORAGE_KEY, THEME_STORAGE_KEY } from '../themes/themes.ts';
 import { type ActiveThemeSpace, useTheme } from './useTheme.ts';
 
@@ -10,7 +11,6 @@ const ARCHIVE_SPACE: ActiveThemeSpace = { id: 's-archive', name: 'Archive', isMa
 
 describe('useTheme', () => {
   beforeEach(() => {
-    window.localStorage.clear();
     delete document.documentElement.dataset.theme;
   });
 
@@ -18,20 +18,13 @@ describe('useTheme', () => {
     vi.restoreAllMocks();
   });
 
-  it('defaults to glovo and persists updates to localStorage and chrome.storage.sync', () => {
-    const syncSet = vi.fn().mockResolvedValue(undefined);
-    const syncGet = vi.fn().mockResolvedValue({});
-    const addListener = vi.fn();
-    const removeListener = vi.fn();
+  it('defaults to glovo and persists updates to fast cache and sync storage', () => {
+    const { platform } = createTestPlatform();
+    const setSpy = vi.spyOn(platform.storage, 'set');
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      storage: {
-        sync: { get: syncGet, set: syncSet },
-        onChanged: { addListener, removeListener },
-      },
-    } as unknown as typeof chrome);
-
-    const { result, unmount } = renderHook(() => useTheme());
+    const { result } = renderHook(() => useTheme(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.theme).toBe(DEFAULT_THEME_ID);
     expect(result.current.defaultTheme).toBe(DEFAULT_THEME_ID);
@@ -46,34 +39,29 @@ describe('useTheme', () => {
     expect(result.current.defaultTheme).toBe('red-light');
     expect(result.current.isSpaceOverride).toBe(false);
     expect(document.documentElement.dataset.theme).toBe('red-light');
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('red-light');
-    expect(syncSet).toHaveBeenCalledWith({ [THEME_STORAGE_KEY]: 'red-light' });
-
-    unmount();
-    expect(removeListener).toHaveBeenCalledOnce();
+    expect(platform.storage.readFastCache(THEME_STORAGE_KEY)).toBe('red-light');
+    expect(setSpy).toHaveBeenCalledWith('sync', { [THEME_STORAGE_KEY]: 'red-light' });
   });
 
-  it('hydrates from chrome.storage.sync and reacts to cross-tab storage changes', async () => {
-    let storageListener:
-      | ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void)
-      | undefined;
+  it('hydrates from sync storage and reacts to cross-tab storage changes', async () => {
+    let storageListener: ((changes: StorageChangeMap, area: StorageAreaName) => void) | undefined;
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+    const base = createTestPlatform();
+    const platform = {
+      ...base.platform,
       storage: {
-        sync: {
-          get: vi.fn().mockResolvedValue({ [THEME_STORAGE_KEY]: 'nord' }),
-          set: vi.fn().mockResolvedValue(undefined),
-        },
-        onChanged: {
-          addListener: vi.fn((fn) => {
-            storageListener = fn;
-          }),
-          removeListener: vi.fn(),
-        },
+        ...base.platform.storage,
+        get: vi.fn().mockResolvedValue({ [THEME_STORAGE_KEY]: 'nord' }),
+        subscribe: vi.fn((fn: (changes: StorageChangeMap, area: StorageAreaName) => void) => {
+          storageListener = fn;
+          return () => {};
+        }),
       },
-    } as unknown as typeof chrome);
+    };
 
-    const { result } = renderHook(() => useTheme());
+    const { result } = renderHook(() => useTheme(), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     await act(async () => {
       await Promise.resolve();
@@ -90,12 +78,14 @@ describe('useTheme', () => {
     expect(document.documentElement.dataset.theme).toBe('orchid');
   });
 
-  it('falls back to glovo when localStorage has an unknown theme or corrupt space themes JSON', () => {
-    window.localStorage.setItem(THEME_STORAGE_KEY, 'unknown-theme');
-    window.localStorage.setItem(SPACE_THEMES_STORAGE_KEY, '{not-valid-json');
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue(undefined);
+  it('falls back to glovo when fast cache has an unknown theme or corrupt space themes JSON', () => {
+    const { platform } = createTestPlatform();
+    platform.storage.writeFastCache(THEME_STORAGE_KEY, 'unknown-theme');
+    platform.storage.writeFastCache(SPACE_THEMES_STORAGE_KEY, '{not-valid-json');
 
-    const { result } = renderHook(() => useTheme(WORK_SPACE));
+    const { result } = renderHook(() => useTheme(WORK_SPACE), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     expect(result.current.theme).toBe('glovo');
     expect(result.current.defaultTheme).toBe('glovo');
@@ -104,36 +94,29 @@ describe('useTheme', () => {
   });
 
   it('supports per-space overrides, inheritance from Main, live switching, and resetting to default', () => {
-    const syncSet = vi.fn().mockResolvedValue(undefined);
-    const syncGet = vi.fn().mockResolvedValue({});
-
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
-      storage: {
-        sync: { get: syncGet, set: syncSet },
-        onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
-      },
-    } as unknown as typeof chrome);
+    const { platform } = createTestPlatform();
+    const setSpy = vi.spyOn(platform.storage, 'set');
 
     const { result, rerender } = renderHook(
       ({ activeSpace }: { activeSpace: ActiveThemeSpace }) => useTheme(activeSpace),
-      { initialProps: { activeSpace: MAIN_SPACE } },
+      {
+        initialProps: { activeSpace: MAIN_SPACE },
+        wrapper: createPlatformWrapper(platform),
+      },
     );
 
-    // Main sets global default theme to sunset
     act(() => {
       result.current.setTheme('sunset');
     });
     expect(result.current.theme).toBe('sunset');
     expect(document.documentElement.dataset.theme).toBe('sunset');
 
-    // Switching to Work inherits Main's sunset theme
     rerender({ activeSpace: WORK_SPACE });
     expect(result.current.theme).toBe('sunset');
     expect(result.current.defaultTheme).toBe('sunset');
     expect(result.current.isSpaceOverride).toBe(false);
     expect(document.documentElement.dataset.theme).toBe('sunset');
 
-    // Setting Nord on Work saves an override only for Work (not Main)
     act(() => {
       result.current.setTheme('nord');
     });
@@ -141,21 +124,19 @@ describe('useTheme', () => {
     expect(result.current.defaultTheme).toBe('sunset');
     expect(result.current.isSpaceOverride).toBe(true);
     expect(document.documentElement.dataset.theme).toBe('nord');
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('sunset');
-    expect(JSON.parse(window.localStorage.getItem(SPACE_THEMES_STORAGE_KEY) ?? '{}')).toEqual({
+    expect(platform.storage.readFastCache(THEME_STORAGE_KEY)).toBe('sunset');
+    expect(JSON.parse(platform.storage.readFastCache(SPACE_THEMES_STORAGE_KEY) ?? '{}')).toEqual({
       work: 'nord',
     });
-    expect(syncSet).toHaveBeenLastCalledWith({
+    expect(setSpy).toHaveBeenLastCalledWith('sync', {
       [SPACE_THEMES_STORAGE_KEY]: { work: 'nord' },
     });
 
-    // Archive still inherits Main's sunset theme
     rerender({ activeSpace: ARCHIVE_SPACE });
     expect(result.current.theme).toBe('sunset');
     expect(result.current.isSpaceOverride).toBe(false);
     expect(document.documentElement.dataset.theme).toBe('sunset');
 
-    // Updating Main to orchid updates Main and Archive, but leaves Work overridden
     rerender({ activeSpace: MAIN_SPACE });
     act(() => {
       result.current.setTheme('orchid');
@@ -172,43 +153,47 @@ describe('useTheme', () => {
     expect(result.current.isSpaceOverride).toBe(true);
     expect(document.documentElement.dataset.theme).toBe('nord');
 
-    // Resetting Work removes only Work's override and reverts to Main's orchid
     act(() => {
       result.current.resetSpaceTheme();
     });
     expect(result.current.theme).toBe('orchid');
     expect(result.current.isSpaceOverride).toBe(false);
     expect(document.documentElement.dataset.theme).toBe('orchid');
-    expect(JSON.parse(window.localStorage.getItem(SPACE_THEMES_STORAGE_KEY) ?? '{}')).toEqual({});
-    expect(syncSet).toHaveBeenLastCalledWith({
+    expect(JSON.parse(platform.storage.readFastCache(SPACE_THEMES_STORAGE_KEY) ?? '{}')).toEqual(
+      {},
+    );
+    expect(setSpy).toHaveBeenLastCalledWith('sync', {
       [SPACE_THEMES_STORAGE_KEY]: {},
     });
   });
 
-  it('hydrates space overrides from chrome.storage.sync and syncs cross-tab changes', async () => {
-    let storageListener:
-      | ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void)
-      | undefined;
+  it('hydrates space overrides from sync storage and syncs cross-tab changes', async () => {
+    let storageListener: ((changes: StorageChangeMap, area: StorageAreaName) => void) | undefined;
+    let fastCacheListener: ((key: string, newValue: string | null) => void) | undefined;
 
-    vi.spyOn(browserInstance, 'getBrowserInstance').mockReturnValue({
+    const base = createTestPlatform();
+    const platform = {
+      ...base.platform,
       storage: {
-        sync: {
-          get: vi.fn().mockResolvedValue({
-            [THEME_STORAGE_KEY]: 'graphite',
-            [SPACE_THEMES_STORAGE_KEY]: { '  Work  ': 'paper', '': 'nord', bad: 'invalid' },
-          }),
-          set: vi.fn().mockResolvedValue(undefined),
-        },
-        onChanged: {
-          addListener: vi.fn((fn) => {
-            storageListener = fn;
-          }),
-          removeListener: vi.fn(),
-        },
+        ...base.platform.storage,
+        get: vi.fn().mockResolvedValue({
+          [THEME_STORAGE_KEY]: 'graphite',
+          [SPACE_THEMES_STORAGE_KEY]: { '  Work  ': 'paper', '': 'nord', bad: 'invalid' },
+        }),
+        subscribe: vi.fn((fn: (changes: StorageChangeMap, area: StorageAreaName) => void) => {
+          storageListener = fn;
+          return () => {};
+        }),
+        subscribeFastCache: vi.fn((fn: (key: string, newValue: string | null) => void) => {
+          fastCacheListener = fn;
+          return () => {};
+        }),
       },
-    } as unknown as typeof chrome);
+    };
 
-    const { result } = renderHook(() => useTheme(WORK_SPACE));
+    const { result } = renderHook(() => useTheme(WORK_SPACE), {
+      wrapper: createPlatformWrapper(platform),
+    });
 
     await act(async () => {
       await Promise.resolve();
@@ -219,7 +204,6 @@ describe('useTheme', () => {
     expect(result.current.isSpaceOverride).toBe(true);
     expect(document.documentElement.dataset.theme).toBe('paper');
 
-    // Cross-tab chrome.storage.onChanged updates space override
     act(() => {
       storageListener?.(
         { [SPACE_THEMES_STORAGE_KEY]: { newValue: { work: 'blue-dark' } } },
@@ -229,49 +213,31 @@ describe('useTheme', () => {
     expect(result.current.theme).toBe('blue-dark');
     expect(document.documentElement.dataset.theme).toBe('blue-dark');
 
-    // Ignoring non-sync area and corrupt values
     act(() => {
       storageListener?.({ [SPACE_THEMES_STORAGE_KEY]: { newValue: { work: 'orchid' } } }, 'local');
       storageListener?.({ [SPACE_THEMES_STORAGE_KEY]: { newValue: 'corrupt' } }, 'sync');
     });
     expect(result.current.theme).toBe('blue-dark');
 
-    // Removing the sync key clears overrides back to default
     act(() => {
       storageListener?.({ [SPACE_THEMES_STORAGE_KEY]: { newValue: undefined } }, 'sync');
     });
     expect(result.current.theme).toBe('graphite');
     expect(result.current.isSpaceOverride).toBe(false);
 
-    // Cross-tab window storage event updates space override and ignores corrupt JSON
     act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: SPACE_THEMES_STORAGE_KEY,
-          newValue: JSON.stringify({ work: 'nord' }),
-        }),
-      );
+      fastCacheListener?.(SPACE_THEMES_STORAGE_KEY, JSON.stringify({ work: 'nord' }));
     });
     expect(result.current.theme).toBe('nord');
     expect(result.current.isSpaceOverride).toBe(true);
 
     act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: SPACE_THEMES_STORAGE_KEY,
-          newValue: '{corrupt',
-        }),
-      );
+      fastCacheListener?.(SPACE_THEMES_STORAGE_KEY, '{corrupt');
     });
     expect(result.current.theme).toBe('nord');
 
     act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: SPACE_THEMES_STORAGE_KEY,
-          newValue: null,
-        }),
-      );
+      fastCacheListener?.(SPACE_THEMES_STORAGE_KEY, null);
     });
     expect(result.current.theme).toBe('graphite');
     expect(result.current.isSpaceOverride).toBe(false);

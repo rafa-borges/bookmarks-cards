@@ -14,6 +14,7 @@ export interface SplitViewSectionProps {
   splitViewState: UseSplitViewResult;
   bookmarkCards?: readonly BookmarkCard[];
   bookmarkLookup?: BookmarkLookup;
+  getFaviconUrl?: (pageUrl: string) => string;
 }
 
 interface ResolvedPairSide {
@@ -26,8 +27,9 @@ function resolvePairSide(
   title: string,
   url: string | undefined,
   bookmarkLookup: BookmarkLookup,
+  getFaviconUrl?: (pageUrl: string) => string,
 ): ResolvedPairSide {
-  const resolved = resolveBookmarkedLink(url, title, bookmarkLookup);
+  const resolved = resolveBookmarkedLink(url, title, bookmarkLookup, getFaviconUrl);
   const bookmarkedName = resolved.bookmark?.name?.trim();
 
   return {
@@ -41,6 +43,7 @@ export function SplitViewSection({
   splitViewState,
   bookmarkCards = [],
   bookmarkLookup: providedBookmarkLookup,
+  getFaviconUrl,
 }: SplitViewSectionProps) {
   const { isSupported, settings, pausedPairs, setEnabled, restorePair, dismissPair } =
     splitViewState;
@@ -106,8 +109,18 @@ export function SplitViewSection({
           </span>
           <ul className="m-0 flex max-h-[140px] list-none flex-col gap-[4px] overflow-y-auto p-0">
             {pausedPairs.map((pair) => {
-              const left = resolvePairSide(pair.leftTitle, pair.leftUrl, bookmarkLookup);
-              const right = resolvePairSide(pair.rightTitle, pair.rightUrl, bookmarkLookup);
+              const left = resolvePairSide(
+                pair.leftTitle,
+                pair.leftUrl,
+                bookmarkLookup,
+                getFaviconUrl,
+              );
+              const right = resolvePairSide(
+                pair.rightTitle,
+                pair.rightUrl,
+                bookmarkLookup,
+                getFaviconUrl,
+              );
 
               return (
                 <li

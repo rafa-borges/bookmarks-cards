@@ -1,13 +1,10 @@
-import { getBrowserInstance } from './browser-instance.ts';
+import type { OpenTabRecord, OpenTabTarget, TabsProvider } from '../platform/types.ts';
 import { normalizeUrl } from './url-normalize.ts';
 
-export interface OpenTabTarget {
-  tabId: number;
-  windowId: number;
-}
+export type { OpenTabTarget };
 
 export function buildOpenTabsMap(
-  tabs: readonly chrome.tabs.Tab[],
+  tabs: readonly OpenTabRecord[],
   currentWindowId?: number,
 ): Map<string, OpenTabTarget> {
   const openTabsByUrl = new Map<string, OpenTabTarget>();
@@ -61,40 +58,18 @@ export function findOpenTabForUrl(
   return openTabsByUrl.get(normalized);
 }
 
-export async function loadOpenTabsMap(): Promise<Map<string, OpenTabTarget>> {
-  const browser = getBrowserInstance();
-  if (!browser?.tabs?.query) {
-    return new Map();
-  }
-
-  const [tabs, currentTab] = await Promise.all([
-    browser.tabs.query({}),
-    browser.tabs.getCurrent
-      ? browser.tabs.getCurrent().catch(() => undefined)
-      : Promise.resolve(undefined),
-  ]);
-
-  return buildOpenTabsMap(tabs, currentTab?.windowId);
+export async function loadOpenTabsMap(
+  tabsProvider: TabsProvider,
+): Promise<Map<string, OpenTabTarget>> {
+  const { tabs, currentWindowId } = await tabsProvider.queryOpenTabs();
+  return buildOpenTabsMap(tabs, currentWindowId);
 }
 
-export async function switchToOpenTab(target: OpenTabTarget, fallbackUrl?: string): Promise<void> {
-  const browser = getBrowserInstance();
-  if (!browser?.tabs?.update) {
-    if (fallbackUrl) {
-      window.location.assign(fallbackUrl);
-    }
-    return;
-  }
-
-  try {
-    await browser.tabs.update(target.tabId, { active: true });
-    if (browser.windows?.update) {
-      await browser.windows.update(target.windowId, { focused: true });
-    }
-  } catch (error) {
-    console.error('Failed to switch to open tab, navigating instead:', error);
-    if (fallbackUrl) {
-      window.location.assign(fallbackUrl);
-    }
-  }
+export async function switchToOpenTab(
+  tabsProvider: TabsProvider,
+  target: OpenTabTarget,
+  fallbackUrl?: string,
+  title?: string,
+): Promise<void> {
+  await tabsProvider.switchToTab(target, fallbackUrl, title);
 }

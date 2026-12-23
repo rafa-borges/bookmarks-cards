@@ -1,3 +1,4 @@
+import type { ClosedTabRecord } from '../platform/types.ts';
 import type { BookmarkCard, BookmarkCardItem } from '../types/BookmarkCards.ts';
 import { type BookmarkLookup, resolveBookmarkedLink } from './bookmark-match.ts';
 import { cardItemTitle } from './card-item-title.ts';
@@ -8,9 +9,10 @@ import {
 } from './extension-settings.ts';
 
 export async function sessionsToCards(
-  getRecentlyClosed: () => Promise<chrome.sessions.Session[]>,
+  getRecentlyClosed: () => Promise<readonly ClosedTabRecord[]>,
   limit: number = DEFAULT_EXTENSION_SETTINGS.recentlyClosed.limit,
   bookmarkLookup?: BookmarkLookup,
+  getFaviconUrl?: (pageUrl: string) => string,
 ): Promise<BookmarkCard | null> {
   if (Number.isFinite(limit) && limit <= 0) {
     return null;
@@ -20,19 +22,23 @@ export async function sessionsToCards(
     ? Math.min(MAX_DYNAMIC_CARD_ITEMS, Math.max(MIN_DYNAMIC_CARD_ITEMS, Math.round(limit)))
     : DEFAULT_EXTENSION_SETTINGS.recentlyClosed.limit;
 
-  const sessions = await getRecentlyClosed();
-  const cardItems: BookmarkCardItem[] = sessions
-    .map((sessionItem) => sessionItem.tab)
-    .filter((tab): tab is chrome.tabs.Tab => tab !== undefined)
-    .filter((tab) => typeof tab.url === 'string' && !tab.url.startsWith('chrome'))
+  const closedTabs = await getRecentlyClosed();
+  const cardItems: BookmarkCardItem[] = closedTabs
+    .filter(
+      (tab) => typeof tab.url === 'string' && tab.url.length > 0 && !tab.url.startsWith('chrome'),
+    )
     .slice(0, clampedLimit)
     .map((tab, index) => {
-      const url = tab.url ?? '';
-      const resolved = resolveBookmarkedLink(url, cardItemTitle(tab.title), bookmarkLookup);
+      const resolved = resolveBookmarkedLink(
+        tab.url,
+        cardItemTitle(tab.title),
+        bookmarkLookup,
+        getFaviconUrl,
+      );
       return {
-        id: tab.sessionId ?? `session-${index}-${url}`,
+        id: tab.id || `session-${index}-${tab.url}`,
         name: resolved.title,
-        url,
+        url: tab.url,
         icon: resolved.icon,
       };
     });

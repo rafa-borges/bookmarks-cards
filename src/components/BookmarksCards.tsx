@@ -16,7 +16,12 @@ interface BookmarksCardsProps {
   slideDirection?: SpaceSlideDirection;
   unusedBookmarkIds?: ReadonlySet<string>;
   openTabsByUrl?: ReadonlyMap<string, OpenTabTarget>;
-  onSwitchToTab?: (target: OpenTabTarget, fallbackUrl: string) => void | Promise<void>;
+  onSwitchToTab?: (
+    target: OpenTabTarget,
+    fallbackUrl: string,
+    title?: string,
+  ) => void | Promise<void>;
+  onOpenLink?: (url: string, title: string) => boolean | undefined;
   searchSlot?: ReactNode;
   searchPosition?: SearchIconPosition;
 }
@@ -32,6 +37,7 @@ function BookmarksCards({
   unusedBookmarkIds,
   openTabsByUrl,
   onSwitchToTab,
+  onOpenLink,
   searchSlot,
   searchPosition = 'right',
 }: BookmarksCardsProps) {
@@ -73,6 +79,7 @@ function BookmarksCards({
               unusedBookmarkIds={unusedBookmarkIds}
               openTabsByUrl={openTabsByUrl}
               onSwitchToTab={onSwitchToTab}
+              onOpenLink={onOpenLink}
               className="min-w-0 flex-1"
             />
           )}
@@ -116,6 +123,7 @@ function BookmarksCards({
                     unusedBookmarkIds={unusedBookmarkIds}
                     openTabsByUrl={openTabsByUrl}
                     onSwitchToTab={onSwitchToTab}
+                    onOpenLink={onOpenLink}
                   />
                 );
               })}

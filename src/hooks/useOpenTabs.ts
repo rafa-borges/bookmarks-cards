@@ -1,15 +1,11 @@
 import { useEffect, useState } from 'react';
-import { getBrowserInstance } from '../helpers/browser-instance.ts';
 import { loadOpenTabsMap, type OpenTabTarget } from '../helpers/open-tabs.ts';
+import { usePlatform } from '../platform/PlatformContext.tsx';
 
 const SYNC_DEBOUNCE_MS = 50;
 
-interface ChromeTabEventLike {
-  addListener: (listener: () => void) => void;
-  removeListener: (listener: () => void) => void;
-}
-
 export function useOpenTabs(): ReadonlyMap<string, OpenTabTarget> {
+  const platform = usePlatform();
   const [openTabsByUrl, setOpenTabsByUrl] = useState<ReadonlyMap<string, OpenTabTarget>>(
     () => new Map(),
   );
@@ -22,7 +18,7 @@ export function useOpenTabs(): ReadonlyMap<string, OpenTabTarget> {
     const refreshOpenTabs = async () => {
       const currentRequestId = ++requestId;
       try {
-        const nextMap = await loadOpenTabsMap();
+        const nextMap = await loadOpenTabsMap(platform.tabs);
         if (isActive && currentRequestId === requestId) {
           setOpenTabsByUrl(nextMap);
         }
@@ -43,20 +39,7 @@ export function useOpenTabs(): ReadonlyMap<string, OpenTabTarget> {
 
     void refreshOpenTabs();
 
-    const browser = getBrowserInstance();
-    const candidateEvents: Array<ChromeTabEventLike | undefined> = [
-      browser?.tabs?.onCreated,
-      browser?.tabs?.onUpdated,
-      browser?.tabs?.onRemoved,
-      browser?.tabs?.onReplaced,
-    ];
-    const events = candidateEvents.filter((event): event is ChromeTabEventLike =>
-      Boolean(event?.addListener),
-    );
-
-    for (const event of events) {
-      event.addListener(scheduleRefresh);
-    }
+    const unsubscribeTabs = platform.tabs.subscribe(scheduleRefresh);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -70,12 +53,10 @@ export function useOpenTabs(): ReadonlyMap<string, OpenTabTarget> {
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }
-      for (const event of events) {
-        event.removeListener(scheduleRefresh);
-      }
+      unsubscribeTabs();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [platform]);
 
   return openTabsByUrl;
 }

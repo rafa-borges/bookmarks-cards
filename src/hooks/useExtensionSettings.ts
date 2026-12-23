@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBrowserInstance } from '../helpers/browser-instance.ts';
 import {
   type DynamicCardConfig,
   EXTENSION_SETTINGS_STORAGE_KEY,
@@ -7,6 +6,8 @@ import {
   type SearchIconPosition,
   sanitizeExtensionSettings,
 } from '../helpers/extension-settings.ts';
+import { usePlatform } from '../platform/PlatformContext.tsx';
+import type { StorageAreaName, StorageChangeMap, StorageProvider } from '../platform/types.ts';
 
 function parseLocalExtensionSettings(raw: string | null): ExtensionSettings {
   if (!raw) {
@@ -19,20 +20,8 @@ function parseLocalExtensionSettings(raw: string | null): ExtensionSettings {
   }
 }
 
-function readLocalExtensionSettings(): ExtensionSettings {
-  try {
-    return parseLocalExtensionSettings(window.localStorage.getItem(EXTENSION_SETTINGS_STORAGE_KEY));
-  } catch {
-    return sanitizeExtensionSettings(undefined);
-  }
-}
-
-function writeLocalExtensionSettings(settings: ExtensionSettings): void {
-  try {
-    window.localStorage.setItem(EXTENSION_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
+function readFastExtensionSettings(storage: StorageProvider): ExtensionSettings {
+  return parseLocalExtensionSettings(storage.readFastCache(EXTENSION_SETTINGS_STORAGE_KEY));
 }
 
 export interface UseExtensionSettingsResult {
@@ -43,35 +32,36 @@ export interface UseExtensionSettingsResult {
 }
 
 export function useExtensionSettings(): UseExtensionSettingsResult {
+  const { storage } = usePlatform();
   const [settings, setSettingsState] = useState<ExtensionSettings>(() =>
-    readLocalExtensionSettings(),
+    readFastExtensionSettings(storage),
   );
   const settingsRef = useRef<ExtensionSettings>(settings);
 
-  const applyAndStore = useCallback((nextSettings: ExtensionSettings) => {
-    const sanitized = sanitizeExtensionSettings(nextSettings);
-    settingsRef.current = sanitized;
-    setSettingsState(sanitized);
-    writeLocalExtensionSettings(sanitized);
-  }, []);
+  const applyAndStore = useCallback(
+    (nextSettings: ExtensionSettings) => {
+      const sanitized = sanitizeExtensionSettings(nextSettings);
+      settingsRef.current = sanitized;
+      setSettingsState(sanitized);
+      storage.writeFastCache(EXTENSION_SETTINGS_STORAGE_KEY, JSON.stringify(sanitized));
+    },
+    [storage],
+  );
 
   const persistSettings = useCallback(
     (nextSettings: ExtensionSettings) => {
       const sanitized = sanitizeExtensionSettings(nextSettings);
       applyAndStore(sanitized);
 
-      const browser = getBrowserInstance();
-      if (browser?.storage?.sync?.set) {
-        void (async () => {
-          try {
-            await browser.storage.sync.set({ [EXTENSION_SETTINGS_STORAGE_KEY]: sanitized });
-          } catch (error) {
-            console.error('Failed to persist settings to chrome.storage.sync:', error);
-          }
-        })();
-      }
+      void (async () => {
+        try {
+          await storage.set('sync', { [EXTENSION_SETTINGS_STORAGE_KEY]: sanitized });
+        } catch (error) {
+          console.error('Failed to persist settings to storage:', error);
+        }
+      })();
     },
-    [applyAndStore],
+    [applyAndStore, storage],
   );
 
   const updateRecentlyClosed = useCallback(
@@ -115,52 +105,49 @@ export function useExtensionSettings(): UseExtensionSettingsResult {
 
   useEffect(() => {
     let isActive = true;
-    const browser = getBrowserInstance();
 
-    if (browser?.storage?.sync?.get) {
-      void (async () => {
-        try {
-          const result = await browser.storage.sync.get(EXTENSION_SETTINGS_STORAGE_KEY);
-          if (!isActive) {
-            return;
-          }
-          const syncedValue = result?.[EXTENSION_SETTINGS_STORAGE_KEY];
-          if (syncedValue !== undefined) {
-            applyAndStore(sanitizeExtensionSettings(syncedValue));
-          }
-        } catch (error) {
-          console.error('Failed to read settings from chrome.storage.sync:', error);
+    const cached = readFastExtensionSettings(storage);
+    settingsRef.current = cached;
+    setSettingsState(cached);
+
+    void (async () => {
+      try {
+        const result = await storage.get('sync', EXTENSION_SETTINGS_STORAGE_KEY);
+        if (!isActive) {
+          return;
         }
-      })();
-    }
+        const syncedValue = result?.[EXTENSION_SETTINGS_STORAGE_KEY];
+        if (syncedValue !== undefined) {
+          applyAndStore(sanitizeExtensionSettings(syncedValue));
+        }
+      } catch (error) {
+        console.error('Failed to read settings from storage:', error);
+      }
+    })();
 
-    const handleChromeStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string,
-    ) => {
-      if (areaName !== 'sync' || !(EXTENSION_SETTINGS_STORAGE_KEY in changes)) {
+    const unsubscribeStorage = storage.subscribe(
+      (changes: StorageChangeMap, areaName: StorageAreaName) => {
+        if (areaName !== 'sync' || !(EXTENSION_SETTINGS_STORAGE_KEY in changes)) {
+          return;
+        }
+        const nextValue = changes[EXTENSION_SETTINGS_STORAGE_KEY]?.newValue;
+        applyAndStore(sanitizeExtensionSettings(nextValue));
+      },
+    );
+
+    const unsubscribeFastCache = storage.subscribeFastCache((key, newValue) => {
+      if (key !== EXTENSION_SETTINGS_STORAGE_KEY) {
         return;
       }
-      const nextValue = changes[EXTENSION_SETTINGS_STORAGE_KEY]?.newValue;
-      applyAndStore(sanitizeExtensionSettings(nextValue));
-    };
-
-    const handleWindowStorage = (event: StorageEvent) => {
-      if (event.key !== EXTENSION_SETTINGS_STORAGE_KEY) {
-        return;
-      }
-      applyAndStore(parseLocalExtensionSettings(event.newValue));
-    };
-
-    browser?.storage?.onChanged?.addListener(handleChromeStorageChange);
-    window.addEventListener('storage', handleWindowStorage);
+      applyAndStore(parseLocalExtensionSettings(newValue));
+    });
 
     return () => {
       isActive = false;
-      browser?.storage?.onChanged?.removeListener(handleChromeStorageChange);
-      window.removeEventListener('storage', handleWindowStorage);
+      unsubscribeStorage();
+      unsubscribeFastCache();
     };
-  }, [applyAndStore]);
+  }, [applyAndStore, storage]);
 
   return { settings, updateRecentlyClosed, updateTrendingContent, updateSearchPosition };
 }

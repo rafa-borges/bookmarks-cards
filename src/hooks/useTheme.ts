@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBrowserInstance } from '../helpers/browser-instance.ts';
+import { usePlatform } from '../platform/PlatformContext.tsx';
+import type { StorageAreaName, StorageChangeMap, StorageProvider } from '../platform/types.ts';
 import {
   applyThemeToDocument,
   DEFAULT_THEME_ID,
@@ -19,26 +20,20 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function readLocalTheme(): ThemeId {
+function readFastTheme(storage?: Pick<StorageProvider, 'readFastCache'>): ThemeId {
   try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const stored = storage
+      ? storage.readFastCache(THEME_STORAGE_KEY)
+      : window.localStorage.getItem(THEME_STORAGE_KEY);
     return isThemeId(stored) ? stored : DEFAULT_THEME_ID;
   } catch {
     return DEFAULT_THEME_ID;
   }
 }
 
-function writeLocalTheme(themeId: ThemeId): void {
+function readFastSpaceThemes(storage: StorageProvider): Record<string, ThemeId> {
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, themeId);
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-}
-
-function readLocalSpaceThemes(): Record<string, ThemeId> {
-  try {
-    const stored = window.localStorage.getItem(SPACE_THEMES_STORAGE_KEY);
+    const stored = storage.readFastCache(SPACE_THEMES_STORAGE_KEY);
     if (!stored) {
       return {};
     }
@@ -48,27 +43,8 @@ function readLocalSpaceThemes(): Record<string, ThemeId> {
   }
 }
 
-function writeLocalSpaceThemes(spaceThemes: SpaceThemeMap): void {
-  try {
-    window.localStorage.setItem(SPACE_THEMES_STORAGE_KEY, JSON.stringify(spaceThemes));
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-}
-
-function persistSpaceThemesToSync(spaceThemes: SpaceThemeMap): void {
-  const browser = getBrowserInstance();
-  if (browser?.storage?.sync?.set) {
-    void Promise.resolve(
-      browser.storage.sync.set({ [SPACE_THEMES_STORAGE_KEY]: spaceThemes }),
-    ).catch((error) => {
-      console.error('Failed to persist space themes to chrome.storage.sync:', error);
-    });
-  }
-}
-
-export function initThemeSync(): ThemeId {
-  const initialTheme = readLocalTheme();
+export function initThemeSync(storage?: Pick<StorageProvider, 'readFastCache'>): ThemeId {
+  const initialTheme = readFastTheme(storage);
   applyThemeToDocument(initialTheme);
   return initialTheme;
 }
@@ -82,8 +58,9 @@ interface UseThemeResult {
 }
 
 export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
-  const [defaultTheme, setDefaultTheme] = useState<ThemeId>(() => readLocalTheme());
-  const [spaceThemes, setSpaceThemes] = useState<SpaceThemeMap>(() => readLocalSpaceThemes());
+  const { storage } = usePlatform();
+  const [defaultTheme, setDefaultTheme] = useState<ThemeId>(() => readFastTheme(storage));
+  const [spaceThemes, setSpaceThemes] = useState<SpaceThemeMap>(() => readFastSpaceThemes(storage));
   const spaceThemesRef = useRef<SpaceThemeMap>(spaceThemes);
   spaceThemesRef.current = spaceThemes;
 
@@ -100,16 +77,31 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
     applyThemeToDocument(theme);
   }, [theme]);
 
-  const applyAndStoreDefault = useCallback((nextTheme: ThemeId) => {
-    setDefaultTheme(nextTheme);
-    writeLocalTheme(nextTheme);
-  }, []);
+  const applyAndStoreDefault = useCallback(
+    (nextTheme: ThemeId) => {
+      setDefaultTheme(nextTheme);
+      storage.writeFastCache(THEME_STORAGE_KEY, nextTheme);
+    },
+    [storage],
+  );
 
-  const applyAndStoreSpaceThemes = useCallback((nextSpaceThemes: Record<string, ThemeId>) => {
-    spaceThemesRef.current = nextSpaceThemes;
-    setSpaceThemes(nextSpaceThemes);
-    writeLocalSpaceThemes(nextSpaceThemes);
-  }, []);
+  const applyAndStoreSpaceThemes = useCallback(
+    (nextSpaceThemes: Record<string, ThemeId>) => {
+      spaceThemesRef.current = nextSpaceThemes;
+      setSpaceThemes(nextSpaceThemes);
+      storage.writeFastCache(SPACE_THEMES_STORAGE_KEY, JSON.stringify(nextSpaceThemes));
+    },
+    [storage],
+  );
+
+  const persistSpaceThemesToSync = useCallback(
+    (nextSpaceThemes: SpaceThemeMap) => {
+      void storage.set('sync', { [SPACE_THEMES_STORAGE_KEY]: nextSpaceThemes }).catch((error) => {
+        console.error('Failed to persist space themes to storage:', error);
+      });
+    },
+    [storage],
+  );
 
   const setTheme = useCallback(
     (nextTheme: ThemeId) => {
@@ -124,17 +116,17 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
       }
 
       applyAndStoreDefault(nextTheme);
-
-      const browser = getBrowserInstance();
-      if (browser?.storage?.sync?.set) {
-        void Promise.resolve(browser.storage.sync.set({ [THEME_STORAGE_KEY]: nextTheme })).catch(
-          (error) => {
-            console.error('Failed to persist theme to chrome.storage.sync:', error);
-          },
-        );
-      }
+      void storage.set('sync', { [THEME_STORAGE_KEY]: nextTheme }).catch((error) => {
+        console.error('Failed to persist theme to storage:', error);
+      });
     },
-    [activeSpaceKey, applyAndStoreDefault, applyAndStoreSpaceThemes],
+    [
+      activeSpaceKey,
+      applyAndStoreDefault,
+      applyAndStoreSpaceThemes,
+      persistSpaceThemesToSync,
+      storage,
+    ],
   );
 
   const resetSpaceTheme = useCallback(() => {
@@ -146,66 +138,68 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
     delete nextSpaceThemes[activeSpaceKey];
     applyAndStoreSpaceThemes(nextSpaceThemes);
     persistSpaceThemesToSync(nextSpaceThemes);
-  }, [activeSpaceKey, applyAndStoreSpaceThemes]);
+  }, [activeSpaceKey, applyAndStoreSpaceThemes, persistSpaceThemesToSync]);
 
   useEffect(() => {
     let isActive = true;
-    const browser = getBrowserInstance();
 
-    if (browser?.storage?.sync?.get) {
-      void Promise.resolve(browser.storage.sync.get([THEME_STORAGE_KEY, SPACE_THEMES_STORAGE_KEY]))
-        .then((result) => {
-          if (!isActive || !result) {
-            return;
-          }
-          const syncedTheme = result[THEME_STORAGE_KEY];
-          if (isThemeId(syncedTheme)) {
-            applyAndStoreDefault(syncedTheme);
-          }
-          const syncedSpaceThemes = result[SPACE_THEMES_STORAGE_KEY];
-          if (isPlainRecord(syncedSpaceThemes)) {
-            applyAndStoreSpaceThemes(sanitizeSpaceThemes(syncedSpaceThemes));
-          }
-        })
-        .catch((error) => {
-          console.error('Failed to read theme from chrome.storage.sync:', error);
-        });
-    }
+    setDefaultTheme(readFastTheme(storage));
+    const initialSpaces = readFastSpaceThemes(storage);
+    spaceThemesRef.current = initialSpaces;
+    setSpaceThemes(initialSpaces);
 
-    const handleChromeStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string,
-    ) => {
-      if (areaName !== 'sync') {
-        return;
-      }
-      const nextTheme = changes[THEME_STORAGE_KEY]?.newValue;
-      if (isThemeId(nextTheme)) {
-        applyAndStoreDefault(nextTheme);
-      }
-      if (Object.hasOwn(changes, SPACE_THEMES_STORAGE_KEY)) {
-        const nextRawSpaceThemes = changes[SPACE_THEMES_STORAGE_KEY]?.newValue;
-        if (nextRawSpaceThemes === undefined) {
-          applyAndStoreSpaceThemes({});
-        } else if (isPlainRecord(nextRawSpaceThemes)) {
-          applyAndStoreSpaceThemes(sanitizeSpaceThemes(nextRawSpaceThemes));
+    void storage
+      .get('sync', [THEME_STORAGE_KEY, SPACE_THEMES_STORAGE_KEY])
+      .then((result) => {
+        if (!isActive || !result) {
+          return;
         }
-      }
-    };
+        const syncedTheme = result[THEME_STORAGE_KEY];
+        if (isThemeId(syncedTheme)) {
+          applyAndStoreDefault(syncedTheme);
+        }
+        const syncedSpaceThemes = result[SPACE_THEMES_STORAGE_KEY];
+        if (isPlainRecord(syncedSpaceThemes)) {
+          applyAndStoreSpaceThemes(sanitizeSpaceThemes(syncedSpaceThemes));
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to read theme from storage:', error);
+      });
 
-    const handleWindowStorage = (event: StorageEvent) => {
-      if (event.key === THEME_STORAGE_KEY && isThemeId(event.newValue)) {
-        setDefaultTheme(event.newValue);
+    const unsubscribeStorage = storage.subscribe(
+      (changes: StorageChangeMap, areaName: StorageAreaName) => {
+        if (areaName !== 'sync') {
+          return;
+        }
+        const nextTheme = changes[THEME_STORAGE_KEY]?.newValue;
+        if (isThemeId(nextTheme)) {
+          applyAndStoreDefault(nextTheme);
+        }
+        if (Object.hasOwn(changes, SPACE_THEMES_STORAGE_KEY)) {
+          const nextRawSpaceThemes = changes[SPACE_THEMES_STORAGE_KEY]?.newValue;
+          if (nextRawSpaceThemes === undefined) {
+            applyAndStoreSpaceThemes({});
+          } else if (isPlainRecord(nextRawSpaceThemes)) {
+            applyAndStoreSpaceThemes(sanitizeSpaceThemes(nextRawSpaceThemes));
+          }
+        }
+      },
+    );
+
+    const unsubscribeFastCache = storage.subscribeFastCache((key, newValue) => {
+      if (key === THEME_STORAGE_KEY && isThemeId(newValue)) {
+        setDefaultTheme(newValue);
         return;
       }
-      if (event.key === SPACE_THEMES_STORAGE_KEY) {
-        if (event.newValue === null) {
+      if (key === SPACE_THEMES_STORAGE_KEY) {
+        if (newValue === null) {
           spaceThemesRef.current = {};
           setSpaceThemes({});
           return;
         }
         try {
-          const parsed: unknown = JSON.parse(event.newValue);
+          const parsed: unknown = JSON.parse(newValue);
           if (isPlainRecord(parsed)) {
             const nextSpaceThemes = sanitizeSpaceThemes(parsed);
             spaceThemesRef.current = nextSpaceThemes;
@@ -215,17 +209,14 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
           // Ignore corrupt JSON from cross-tab storage events
         }
       }
-    };
-
-    browser?.storage?.onChanged?.addListener(handleChromeStorageChange);
-    window.addEventListener('storage', handleWindowStorage);
+    });
 
     return () => {
       isActive = false;
-      browser?.storage?.onChanged?.removeListener(handleChromeStorageChange);
-      window.removeEventListener('storage', handleWindowStorage);
+      unsubscribeStorage();
+      unsubscribeFastCache();
     };
-  }, [applyAndStoreDefault, applyAndStoreSpaceThemes]);
+  }, [applyAndStoreDefault, applyAndStoreSpaceThemes, storage]);
 
   return { theme, defaultTheme, isSpaceOverride, setTheme, resetSpaceTheme };
 }
