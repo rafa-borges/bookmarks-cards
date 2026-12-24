@@ -48,4 +48,38 @@ describe('SpacesSwitcher', () => {
     fireEvent.click(archiveTab);
     expect(onSelectSpace).toHaveBeenCalledWith('archive');
   });
+
+  it('supports roving tabIndex and ArrowRight/ArrowLeft/Home/End without bubbling to window', () => {
+    const onSelectSpace = vi.fn();
+    const windowKeyDown = vi.fn();
+    window.addEventListener('keydown', windowKeyDown);
+
+    try {
+      render(
+        <SpacesSwitcher
+          spaces={[mainSpace, archiveSpace]}
+          activeSpaceId="main"
+          onSelectSpace={onSelectSpace}
+        />,
+      );
+
+      const mainTab = screen.getByRole('tab', { name: 'Main' });
+      const archiveTab = screen.getByRole('tab', { name: 'Archive' });
+
+      expect(mainTab).toHaveAttribute('tabindex', '0');
+      expect(archiveTab).toHaveAttribute('tabindex', '-1');
+
+      mainTab.focus();
+      fireEvent.keyDown(mainTab, { key: 'ArrowRight' });
+      expect(onSelectSpace).toHaveBeenCalledWith('archive');
+      expect(archiveTab).toHaveFocus();
+      expect(windowKeyDown).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(archiveTab, { key: 'Home' });
+      expect(onSelectSpace).toHaveBeenLastCalledWith('main');
+      expect(mainTab).toHaveFocus();
+    } finally {
+      window.removeEventListener('keydown', windowKeyDown);
+    }
+  });
 });

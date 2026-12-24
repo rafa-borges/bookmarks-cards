@@ -158,7 +158,7 @@ describe('App integration', () => {
     expect(screen.queryByRole('link', { name: 'Old Spec' })).not.toBeInTheDocument();
 
     // Searching finds bookmarks from secondary spaces with Space badge
-    const searchInput = screen.getByRole('searchbox', { name: 'Search bookmarks' });
+    const searchInput = screen.getByRole('combobox', { name: 'Search bookmarks' });
     fireEvent.change(searchInput, { target: { value: 'spec' } });
 
     const specResult = screen.getByRole('link', { name: /Old Spec/ });

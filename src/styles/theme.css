@@ -7,6 +7,9 @@
   --font-system:
     system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif,
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-danger-bg: #dc2626;
+  --color-danger-border: #ef4444;
+  --color-danger-text: #ffffff;
 }
 
 /* Color Themes */
@@ -20,6 +23,7 @@
   --color-header-hover-text: #ffc244;
   --color-card-border: #000000;
   --color-accent: #00a082;
+  --color-accent-text: #121212;
   --color-highlight: #ffc244;
   --color-key-text: #1e1e1e;
   --color-key-hover-bg: #00a082;
@@ -39,6 +43,7 @@
   --color-header-hover-text: #ffffff;
   --color-card-border: #e6d2d3;
   --color-accent: #b33037;
+  --color-accent-text: #ffffff;
   --color-highlight: #a9282f;
   --color-key-text: #ffffff;
   --color-key-hover-bg: #881e24;
@@ -58,6 +63,7 @@
   --color-header-hover-text: #ffffff;
   --color-card-border: #1e3a5f;
   --color-accent: #007fc8;
+  --color-accent-text: #050a12;
   --color-highlight: #007fc8;
   --color-key-text: #ffffff;
   --color-key-hover-bg: #38bdf8;
@@ -77,6 +83,7 @@
   --color-header-hover-text: #fdf2f8;
   --color-card-border: #0c0812;
   --color-accent: #a855f7;
+  --color-accent-text: #140f1c;
   --color-highlight: #f472b6;
   --color-key-text: #140f1c;
   --color-key-hover-bg: #9333ea;
@@ -96,6 +103,7 @@
   --color-header-hover-text: #fef3c7;
   --color-card-border: #120e0b;
   --color-accent: #f97316;
+  --color-accent-text: #1a1511;
   --color-highlight: #fbbf24;
   --color-key-text: #1a1511;
   --color-key-hover-bg: #ea580c;
@@ -115,6 +123,7 @@
   --color-header-hover-text: #ffffff;
   --color-card-border: #2e2e2e;
   --color-accent: #737373;
+  --color-accent-text: #ffffff;
   --color-highlight: #e5e5e5;
   --color-key-text: #121212;
   --color-key-hover-bg: #404040;
@@ -134,6 +143,7 @@
   --color-header-hover-text: #eceff4;
   --color-card-border: #1f242e;
   --color-accent: #88c0d0;
+  --color-accent-text: #1f242e;
   --color-highlight: #ebcb8b;
   --color-key-text: #2e3440;
   --color-key-hover-bg: #5e81ac;
@@ -153,6 +163,7 @@
   --color-header-hover-text: #fafaf9;
   --color-card-border: #d6d3d1;
   --color-accent: #44403c;
+  --color-accent-text: #fafaf9;
   --color-highlight: #292524;
   --color-key-text: #fafaf9;
   --color-key-hover-bg: #57534e;
@@ -238,6 +249,10 @@
   --color-header-hover-text: var(--color-header-hover-text);
   --color-card-border: var(--color-card-border);
   --color-accent: var(--color-accent);
+  --color-accent-text: var(--color-accent-text);
+  --color-danger-bg: var(--color-danger-bg);
+  --color-danger-border: var(--color-danger-border);
+  --color-danger-text: var(--color-danger-text);
   --color-highlight: var(--color-highlight);
   --color-key-text: var(--color-key-text);
   --color-key-hover-bg: var(--color-key-hover-bg);

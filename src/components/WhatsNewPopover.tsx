@@ -17,8 +17,22 @@ export function WhatsNewPopover({
 }: WhatsNewPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const dismissRefs = useMemo(() => [containerRef], []);
-  const handleDismiss = useCallback(() => setIsOpen(false), []);
+
+  const closePopover = useCallback((restoreFocus: boolean) => {
+    setIsOpen(false);
+    if (restoreFocus) {
+      triggerRef.current?.focus();
+    }
+  }, []);
+
+  const handleDismiss = useCallback(
+    (reason: 'escape' | 'outside') => {
+      closePopover(reason === 'escape');
+    },
+    [closePopover],
+  );
 
   useDismissibleLayer({
     isOpen,
@@ -34,6 +48,7 @@ export function WhatsNewPopover({
   return (
     <div ref={containerRef} className="relative inline-flex items-center">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((open) => !open)}
         aria-haspopup="dialog"
@@ -61,7 +76,7 @@ export function WhatsNewPopover({
                   href={helpUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => setIsOpen(false)}
+                  onClick={() => closePopover(false)}
                   aria-label="Getting started documentation"
                   title="Getting started documentation"
                   className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-[4px] text-[11px] leading-none no-underline transition-colors hover:bg-item-hover-bg"
@@ -71,7 +86,7 @@ export function WhatsNewPopover({
               )}
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={() => closePopover(true)}
                 aria-label="Close what's new"
                 className="inline-flex h-[18px] w-[18px] cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-[13px] leading-none text-text-muted transition-colors hover:bg-item-hover-bg hover:text-item-hover-text"
               >

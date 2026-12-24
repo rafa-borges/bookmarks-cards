@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { bookmarksToCards, bookmarksToSpaces, parseSpaceFolderName } from './bookmarks-to-cards.ts';

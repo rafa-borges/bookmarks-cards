@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import type { ClosedTabRecord } from '../platform/types.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';

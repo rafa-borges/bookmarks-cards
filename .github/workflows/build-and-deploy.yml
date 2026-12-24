@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [master]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,6 +35,9 @@ jobs:
 
       - name: Build and zip Chrome extension (WXT)
         run: pnpm zip
+
+      - name: Build standalone preview
+        run: pnpm build:standalone
 
       - name: Upload extension package artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'

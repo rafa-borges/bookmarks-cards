@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { createTestPlatform } from '../test/test-platform.tsx';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';

@@ -115,4 +115,33 @@ describe('InsightsModal', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Bookmark Insights' })).not.toBeInTheDocument();
   });
+
+  it('traps initial focus, supports arrow-key tab switching, and restores focus to trigger on Escape', () => {
+    const state = createState();
+    render(<InsightsModal cards={cards} insightsState={state} />);
+
+    const trigger = screen.getByRole('button', { name: 'Open bookmark insights' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog', { name: 'Bookmark Insights' });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    const addTab = screen.getByRole('tab', { name: 'Suggested to Add (1)' });
+    const cleanupTab = screen.getByRole('tab', { name: 'Unused in 90d (1)' });
+    expect(addTab).toHaveAttribute('tabindex', '0');
+    expect(cleanupTab).toHaveAttribute('tabindex', '-1');
+
+    addTab.focus();
+    fireEvent.keyDown(addTab, { key: 'ArrowRight' });
+    expect(cleanupTab).toHaveAttribute('aria-selected', 'true');
+    expect(cleanupTab).toHaveFocus();
+
+    fireEvent.keyDown(cleanupTab, { key: 'ArrowLeft' });
+    expect(addTab).toHaveAttribute('aria-selected', 'true');
+    expect(addTab).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+  });
 });

@@ -245,4 +245,46 @@ describe('SettingsPanel', () => {
     expect(screen.queryByText('Using default')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /use default/i })).not.toBeInTheDocument();
   });
+
+  it('supports roving tabIndex and arrow/Home/End navigation across section tabs and restores focus on Escape', () => {
+    render(
+      <SettingsPanel
+        currentTheme="glovo"
+        onSelectTheme={vi.fn()}
+        currentFont="montserrat"
+        onSelectFont={vi.fn()}
+        sections={[
+          { id: 'cards', label: 'Cards', content: <div>Cards panel</div> },
+          { id: 'split-view', label: 'Split View', content: <div>Split panel</div> },
+        ]}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /settings \(theme:/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const appearanceTab = screen.getByRole('tab', { name: 'Appearance' });
+    const cardsTab = screen.getByRole('tab', { name: 'Cards' });
+    const splitTab = screen.getByRole('tab', { name: 'Split View' });
+
+    expect(appearanceTab).toHaveAttribute('tabindex', '0');
+    expect(cardsTab).toHaveAttribute('tabindex', '-1');
+
+    appearanceTab.focus();
+    fireEvent.keyDown(appearanceTab, { key: 'ArrowRight' });
+    expect(cardsTab).toHaveAttribute('aria-selected', 'true');
+    expect(cardsTab).toHaveFocus();
+
+    fireEvent.keyDown(cardsTab, { key: 'End' });
+    expect(splitTab).toHaveAttribute('aria-selected', 'true');
+    expect(splitTab).toHaveFocus();
+
+    fireEvent.keyDown(splitTab, { key: 'Home' });
+    expect(appearanceTab).toHaveAttribute('aria-selected', 'true');
+    expect(appearanceTab).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+  });
 });

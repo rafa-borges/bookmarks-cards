@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import type { OpenTabRecord } from '../platform/types.ts';
 import { createTestPlatform } from '../test/test-platform.tsx';

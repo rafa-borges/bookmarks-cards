@@ -353,6 +353,13 @@ export function BookmarkSearch({
               id="bookmark-search-input"
               name="bookmark-search"
               type="search"
+              role="combobox"
+              aria-expanded={results.length > 0}
+              aria-controls="bookmark-search-listbox"
+              aria-autocomplete="list"
+              aria-activedescendant={
+                safeActiveIndex >= 0 ? `bookmark-search-option-${safeActiveIndex}` : undefined
+              }
               value={query}
               onChange={(event) => handleQueryChange(event.target.value)}
               onKeyDown={handleInputKeyDown}
@@ -387,13 +394,24 @@ export function BookmarkSearch({
             </div>
           ) : (
             <>
-              <ul className="m-0 mt-[6px] flex max-h-[calc(100vh-140px)] list-none flex-col gap-[2px] overflow-x-hidden overflow-y-auto p-0">
+              <div
+                id="bookmark-search-listbox"
+                role="listbox"
+                aria-label="Search results"
+                className="m-0 mt-[6px] flex max-h-[calc(100vh-140px)] flex-col gap-[2px] overflow-x-hidden overflow-y-auto p-0"
+              >
                 {results.map((result, index) => {
                   const isActive = index === safeActiveIndex;
                   const openTab = findOpenTabForUrl(result.url, openTabsByUrl);
 
                   return (
-                    <li key={`${result.spaceId}-${result.cardId}-${result.id}`}>
+                    <div
+                      key={`${result.spaceId}-${result.cardId}-${result.id}`}
+                      id={`bookmark-search-option-${index}`}
+                      role="option"
+                      tabIndex={-1}
+                      aria-selected={isActive}
+                    >
                       <a
                         ref={(node) => {
                           resultRefs.current[index] = node;
@@ -450,10 +468,10 @@ export function BookmarkSearch({
                           </span>
                         )}
                       </a>
-                    </li>
+                    </div>
                   );
                 })}
-              </ul>
+              </div>
 
               {totalMatches > results.length && (
                 <div className="mt-[6px] border-t border-card-border pt-[5px] text-right text-[10px] leading-[14px] text-text-muted">

@@ -1,4 +1,11 @@
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { SearchIconPosition } from '../helpers/extension-settings.ts';
 import { useDismissibleLayer } from '../hooks/useDismissibleLayer.ts';
 import { FONTS, type FontId } from '../themes/fonts.ts';
@@ -70,8 +77,26 @@ export function SettingsPanel({
   );
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const dismissRefs = useMemo(() => [containerRef], []);
-  const handleDismiss = useCallback(() => setIsOpen(false), [setIsOpen]);
+
+  const closeSettings = useCallback(
+    (restoreFocus: boolean) => {
+      setIsOpen(false);
+      if (restoreFocus) {
+        triggerRef.current?.focus();
+      }
+    },
+    [setIsOpen],
+  );
+
+  const handleDismiss = useCallback(
+    (reason: 'escape' | 'outside') => {
+      closeSettings(reason === 'escape');
+    },
+    [closeSettings],
+  );
 
   const activeTheme = THEMES.find((t) => t.id === currentTheme) ?? THEMES[0];
   const activeFont = FONTS.find((f) => f.id === currentFont) ?? FONTS[0];
@@ -102,6 +127,29 @@ export function SettingsPanel({
   const activeSection =
     resolvedSections.find((section) => section.id === requestedSectionId) ?? appearanceSection;
 
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % resolvedSections.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + resolvedSections.length) % resolvedSections.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = resolvedSections.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      const nextSection = resolvedSections[nextIndex];
+      if (nextSection) {
+        event.preventDefault();
+        event.stopPropagation();
+        setActiveSectionId(nextSection.id);
+        tabRefs.current[nextSection.id]?.focus();
+      }
+    }
+  };
+
   useDismissibleLayer({
     isOpen,
     onDismiss: handleDismiss,
@@ -111,6 +159,7 @@ export function SettingsPanel({
   return (
     <div ref={containerRef} className="relative inline-flex items-center">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-haspopup="dialog"
@@ -136,7 +185,7 @@ export function SettingsPanel({
             </span>
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
+              onClick={() => closeSettings(true)}
               aria-label="Close settings"
               className="inline-flex h-[18px] w-[18px] cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-[13px] leading-none text-text-muted transition-colors hover:bg-item-hover-bg hover:text-item-hover-text"
             >
@@ -150,17 +199,22 @@ export function SettingsPanel({
               aria-label="Settings sections"
               className="mb-[8px] flex items-center gap-[2px] rounded-[5px] border border-card-border bg-page-bg p-[2px]"
             >
-              {resolvedSections.map((section) => {
+              {resolvedSections.map((section, index) => {
                 const isSelected = section.id === activeSection.id;
                 return (
                   <button
                     key={section.id}
+                    ref={(node) => {
+                      tabRefs.current[section.id] = node;
+                    }}
                     type="button"
                     role="tab"
+                    tabIndex={isSelected ? 0 : -1}
                     id={`settings-tab-${section.id}`}
                     aria-selected={isSelected}
                     aria-controls={`settings-panel-${section.id}`}
                     onClick={() => setActiveSectionId(section.id)}
+                    onKeyDown={(event) => handleTabKeyDown(event, index)}
                     className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-[4px] rounded-[4px] border-0 px-[6px] py-[3px] font-heading text-[10px] leading-[14px] font-semibold whitespace-nowrap transition-colors ${
                       isSelected
                         ? 'bg-header-bg text-header-text'
@@ -169,7 +223,7 @@ export function SettingsPanel({
                   >
                     <span>{section.label}</span>
                     {section.badge !== undefined && section.badge > 0 && (
-                      <span className="rounded-full bg-accent px-[4px] text-[9px] leading-[13px] font-semibold text-white">
+                      <span className="rounded-full bg-accent px-[4px] text-[9px] leading-[13px] font-semibold text-accent-text">
                         {section.badge}
                       </span>
                     )}

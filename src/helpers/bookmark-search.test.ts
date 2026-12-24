@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { BookmarkSpace } from '../types/BookmarkCards.ts';
 import { buildSearchIndex, searchBookmarks } from './bookmark-search.ts';

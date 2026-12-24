@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { AddCandidate } from '../helpers/bookmark-insights.ts';
 import { getSafeHref } from '../helpers/link-click.ts';
 import { formatRelativeTime } from '../helpers/url-normalize.ts';
 import type { UseBookmarkInsightsResult } from '../hooks/useBookmarkInsights.ts';
 import { useDismissibleLayer } from '../hooks/useDismissibleLayer.ts';
+import { useFocusTrap } from '../hooks/useFocusTrap.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 
 type InsightsTab = 'add' | 'cleanup';
+const INSIGHTS_TABS: readonly InsightsTab[] = ['add', 'cleanup'];
 
 interface InsightsModalProps {
   cards: readonly BookmarkCard[];
@@ -45,6 +53,9 @@ export function InsightsModal({
   );
   const [activeTab, setActiveTab] = useState<InsightsTab>('add');
   const [selectedFolders, setSelectedFolders] = useState<Record<string, string>>({});
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Partial<Record<InsightsTab, HTMLButtonElement | null>>>({});
 
   const folders = cards.filter((card) => !card.isVirtual);
   const defaultFolderId = folders[0]?.id ?? '1';
@@ -86,6 +97,35 @@ export function InsightsModal({
     closeOnOutsideClick: false,
   });
 
+  useFocusTrap({
+    isOpen,
+    containerRef: dialogRef,
+    returnFocusRef: triggerRef,
+  });
+
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % INSIGHTS_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + INSIGHTS_TABS.length) % INSIGHTS_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = INSIGHTS_TABS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      const nextTab = INSIGHTS_TABS[nextIndex];
+      if (nextTab) {
+        event.preventDefault();
+        event.stopPropagation();
+        setActiveTab(nextTab);
+        tabRefs.current[nextTab]?.focus();
+      }
+    }
+  };
+
   const handleOpen = () => {
     setIsOpen(true);
   };
@@ -98,6 +138,7 @@ export function InsightsModal({
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         onClick={handleOpen}
         aria-haspopup="dialog"
@@ -107,7 +148,7 @@ export function InsightsModal({
       >
         <span>Insights</span>
         {hasHistoryPermission && totalSuggestions > 0 && (
-          <span className="rounded-full bg-accent px-[5px] text-[9px] leading-[13px] font-semibold text-white">
+          <span className="rounded-full bg-accent px-[5px] text-[9px] leading-[13px] font-semibold text-accent-text">
             {totalSuggestions}
           </span>
         )}
@@ -123,6 +164,8 @@ export function InsightsModal({
               className="fixed inset-0 cursor-default border-0 bg-transparent p-0"
             />
             <div
+              ref={dialogRef}
+              tabIndex={-1}
               role="dialog"
               aria-modal="true"
               aria-label="Bookmark Insights"
@@ -202,10 +245,15 @@ export function InsightsModal({
                     className="flex border-b border-card-border bg-header-bg/50 px-[12px] pt-[8px]"
                   >
                     <button
+                      ref={(node) => {
+                        tabRefs.current.add = node;
+                      }}
                       type="button"
                       role="tab"
+                      tabIndex={activeTab === 'add' ? 0 : -1}
                       aria-selected={activeTab === 'add'}
                       onClick={() => setActiveTab('add')}
+                      onKeyDown={(event) => handleTabKeyDown(event, 0)}
                       className={`mr-[6px] cursor-pointer rounded-t-[5px] border border-b-0 px-[12px] py-[6px] font-heading text-[12px] font-semibold ${
                         activeTab === 'add'
                           ? 'border-card-border bg-card-bg text-header-text'
@@ -215,10 +263,15 @@ export function InsightsModal({
                       Suggested to Add ({insights.addCandidates.length})
                     </button>
                     <button
+                      ref={(node) => {
+                        tabRefs.current.cleanup = node;
+                      }}
                       type="button"
                       role="tab"
+                      tabIndex={activeTab === 'cleanup' ? 0 : -1}
                       aria-selected={activeTab === 'cleanup'}
                       onClick={() => setActiveTab('cleanup')}
+                      onKeyDown={(event) => handleTabKeyDown(event, 1)}
                       className={`cursor-pointer rounded-t-[5px] border border-b-0 px-[12px] py-[6px] font-heading text-[12px] font-semibold ${
                         activeTab === 'cleanup'
                           ? 'border-card-border bg-card-bg text-header-text'
@@ -375,7 +428,7 @@ export function InsightsModal({
                               <button
                                 type="button"
                                 onClick={() => void removeBookmark(candidate)}
-                                className="cursor-pointer rounded-[4px] border border-card-border bg-header-bg px-[8px] py-[3px] text-[11px] font-semibold text-card-text hover:border-red-500 hover:bg-red-600 hover:text-white"
+                                className="cursor-pointer rounded-[4px] border border-card-border bg-header-bg px-[8px] py-[3px] text-[11px] font-semibold text-card-text hover:border-danger-border hover:bg-danger-bg hover:text-danger-text"
                               >
                                 Remove
                               </button>
