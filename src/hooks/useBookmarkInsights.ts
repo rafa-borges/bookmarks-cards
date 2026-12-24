@@ -115,6 +115,11 @@ export function useBookmarkInsights(
   const [lastRemoved, setLastRemoved] = useState<RemovedBookmarkUndo | null>(null);
   const loadRequestIdRef = useRef(0);
   const inFlightLoadRef = useRef<Promise<void> | null>(null);
+  const prefMutationVersionsRef = useRef({
+    dismissed: 0,
+    kept: 0,
+    dim: 0,
+  });
 
   const shouldTrackHistory = hasHistoryPermission && (active || dimUnusedOnCards);
 
@@ -156,6 +161,7 @@ export function useBookmarkInsights(
   // Hydrate saved preferences on mount or platform swap
   useEffect(() => {
     let isActive = true;
+    const versionsAtStart = { ...prefMutationVersionsRef.current };
 
     const cachedDismissed = readFastJson<unknown>(platform.storage, INSIGHTS_DISMISSED_KEY, []);
     setDismissedUrls(new Set(isStringArray(cachedDismissed) ? cachedDismissed : []));
@@ -170,15 +176,24 @@ export function useBookmarkInsights(
         if (!isActive || !stored) {
           return;
         }
-        if (isStringArray(stored[INSIGHTS_DISMISSED_KEY])) {
+        if (
+          prefMutationVersionsRef.current.dismissed === versionsAtStart.dismissed &&
+          isStringArray(stored[INSIGHTS_DISMISSED_KEY])
+        ) {
           setDismissedUrls(new Set(stored[INSIGHTS_DISMISSED_KEY]));
           writeFastJson(platform.storage, INSIGHTS_DISMISSED_KEY, stored[INSIGHTS_DISMISSED_KEY]);
         }
-        if (isStringArray(stored[INSIGHTS_KEPT_KEY])) {
+        if (
+          prefMutationVersionsRef.current.kept === versionsAtStart.kept &&
+          isStringArray(stored[INSIGHTS_KEPT_KEY])
+        ) {
           setKeptBookmarkIds(new Set(stored[INSIGHTS_KEPT_KEY]));
           writeFastJson(platform.storage, INSIGHTS_KEPT_KEY, stored[INSIGHTS_KEPT_KEY]);
         }
-        if (typeof stored[INSIGHTS_DIM_KEY] === 'boolean') {
+        if (
+          prefMutationVersionsRef.current.dim === versionsAtStart.dim &&
+          typeof stored[INSIGHTS_DIM_KEY] === 'boolean'
+        ) {
           setDimUnusedState(stored[INSIGHTS_DIM_KEY]);
           writeFastJson(platform.storage, INSIGHTS_DIM_KEY, stored[INSIGHTS_DIM_KEY]);
         }
@@ -263,6 +278,7 @@ export function useBookmarkInsights(
 
   const setDimUnusedOnCards = useCallback(
     (enabled: boolean) => {
+      prefMutationVersionsRef.current.dim += 1;
       setDimUnusedState(enabled);
       persistLocalStorage(platform.storage, INSIGHTS_DIM_KEY, enabled);
     },
@@ -282,6 +298,7 @@ export function useBookmarkInsights(
 
   const dismissCandidate = useCallback(
     (normalizedUrl: string) => {
+      prefMutationVersionsRef.current.dismissed += 1;
       setDismissedUrls((prev) => {
         const next = new Set(prev);
         next.add(normalizedUrl);
@@ -321,6 +338,7 @@ export function useBookmarkInsights(
 
   const keepBookmark = useCallback(
     (bookmarkId: string) => {
+      prefMutationVersionsRef.current.kept += 1;
       setKeptBookmarkIds((prev) => {
         const next = new Set(prev);
         next.add(bookmarkId);

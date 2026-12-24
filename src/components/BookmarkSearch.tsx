@@ -12,9 +12,11 @@ import {
   type SearchableBookmark,
   searchBookmarks,
 } from '../helpers/bookmark-search.ts';
+import { hasOpenOverlay, isEditableTarget } from '../helpers/dom-guards.ts';
 import type { SearchIconPosition } from '../helpers/extension-settings.ts';
 import { getSafeHref, handleBookmarkLinkClick } from '../helpers/link-click.ts';
 import { findOpenTabForUrl, type OpenTabTarget } from '../helpers/open-tabs.ts';
+import { useDismissibleLayer } from '../hooks/useDismissibleLayer.ts';
 import type { OpenLinkOptions } from '../platform/types.ts';
 import type { BookmarkSpace } from '../types/BookmarkCards.ts';
 
@@ -42,26 +44,6 @@ function isMacPlatform(): boolean {
     navigator.platform ??
     navigator.userAgent;
   return /mac|iphone|ipad|ipod/i.test(platform);
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tagName = target.tagName;
-  const contentEditable = target.getAttribute('contenteditable');
-  return (
-    tagName === 'INPUT' ||
-    tagName === 'TEXTAREA' ||
-    tagName === 'SELECT' ||
-    target.isContentEditable ||
-    contentEditable === '' ||
-    contentEditable === 'true'
-  );
-}
-
-function hasOpenOverlay(): boolean {
-  return Boolean(document.querySelector('[role="dialog"], [role="menu"]'));
 }
 
 function SearchIcon({ size = 15 }: { size?: number }) {
@@ -178,22 +160,28 @@ export function BookmarkSearch({
     resultRefs.current[safeActiveIndex]?.scrollIntoView?.({ block: 'nearest' });
   }, [isOpen, safeActiveIndex]);
 
-  // Global keyboard shortcuts to open (`/` and `Cmd/Ctrl+K`) and close (`Escape`)
+  const dismissRefs = useMemo(() => [containerRef], []);
+  const handleDismiss = useCallback(
+    (reason: 'escape' | 'outside') => {
+      closeSearch(reason === 'escape');
+    },
+    [closeSearch],
+  );
+
+  useDismissibleLayer({
+    isOpen,
+    onDismiss: handleDismiss,
+    refs: dismissRefs,
+  });
+
+  // Global keyboard shortcuts to open (`/` and `Cmd/Ctrl+K`)
   useEffect(() => {
+    if (isOpen) {
+      return;
+    }
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) {
-        return;
-      }
-
-      if (isOpen) {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          closeSearch(true);
-        }
-        return;
-      }
-
-      if (hasOpenOverlay()) {
+      if (event.defaultPrevented || hasOpenOverlay()) {
         return;
       }
 
@@ -218,23 +206,7 @@ export function BookmarkSearch({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, closeSearch, setIsOpen]);
-
-  // Close on click outside the search container
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        closeSearch(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
-  }, [isOpen, closeSearch]);
+  }, [isOpen, setIsOpen]);
 
   const activateResult = useCallback(
     (result: SearchableBookmark, openInNewTab: boolean) => {

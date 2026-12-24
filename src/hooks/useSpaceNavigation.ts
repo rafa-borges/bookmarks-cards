@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { MAIN_SPACE_ID, MAIN_SPACE_NAME } from '../helpers/bookmarks-to-cards.ts';
+import { hasOpenOverlay, isEditableTarget } from '../helpers/dom-guards.ts';
 import type { BookmarkSpace } from '../types/BookmarkCards.ts';
 
 export type SpaceSlideDirection = 'next' | 'prev' | 'none';
@@ -29,23 +30,6 @@ interface UseSpaceNavigationResult {
   stepSpace: (delta: -1 | 1) => void;
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tagName = target.tagName;
-  return (
-    tagName === 'INPUT' ||
-    tagName === 'TEXTAREA' ||
-    tagName === 'SELECT' ||
-    target.isContentEditable
-  );
-}
-
-function hasOpenOverlay(): boolean {
-  return Boolean(document.querySelector('[role="dialog"], [role="menu"]'));
-}
-
 export function useSpaceNavigation(
   spaces: readonly BookmarkSpace[],
   options: UseSpaceNavigationOptions = {},
@@ -63,9 +47,11 @@ export function useSpaceNavigation(
 
   // Keep refs fresh for event listeners without re-subscribing on every space switch
   const spacesRef = useRef(spaces);
-  spacesRef.current = spaces;
   const activeIndexRef = useRef(activeIndex);
-  activeIndexRef.current = activeIndex;
+  useLayoutEffect(() => {
+    spacesRef.current = spaces;
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex, spaces]);
 
   // Reset stored selection cleanly if the active space was removed
   useEffect(() => {

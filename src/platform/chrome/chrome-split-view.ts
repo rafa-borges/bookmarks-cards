@@ -3,8 +3,10 @@ import {
   isSplitViewApiSupported,
   readSplitViewSession,
   readSplitViewSettings,
+  SPLIT_VIEW_MESSAGE_TYPE,
   SPLIT_VIEW_SESSION_KEY,
   SPLIT_VIEW_SETTINGS_KEY,
+  type SplitViewRuntimeMessage,
   writeSplitViewSettings,
 } from '../../helpers/split-view.ts';
 import {
@@ -12,6 +14,31 @@ import {
   restorePausedPairById,
 } from '../../helpers/split-view-controller.ts';
 import type { SplitViewProvider, SplitViewStateSnapshot, Unsubscribe } from '../types.ts';
+
+function isMissingReceiverError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  return error.message.includes('Receiving end does not exist');
+}
+
+async function sendSplitViewMessage(
+  browser: typeof chrome | undefined,
+  message: SplitViewRuntimeMessage,
+): Promise<boolean> {
+  if (!browser?.runtime?.sendMessage) {
+    return false;
+  }
+  try {
+    await Promise.resolve(browser.runtime.sendMessage(message));
+    return true;
+  } catch (error) {
+    if (isMissingReceiverError(error)) {
+      return false;
+    }
+    throw error;
+  }
+}
 
 export function createChromeSplitViewProvider(
   getBrowser: () => typeof chrome | undefined,
@@ -53,11 +80,28 @@ export function createChromeSplitViewProvider(
     },
 
     async restorePair(windowId: number, pairId: string): Promise<void> {
-      await restorePausedPairById(windowId, pairId, getBrowser());
+      const browser = getBrowser();
+      const dispatched = await sendSplitViewMessage(browser, {
+        type: SPLIT_VIEW_MESSAGE_TYPE,
+        action: 'restore-pair',
+        windowId,
+        pairId,
+      });
+      if (!dispatched) {
+        await restorePausedPairById(windowId, pairId, browser);
+      }
     },
 
     async dismissPair(pairId: string): Promise<void> {
-      await dismissPausedPairById(pairId, getBrowser());
+      const browser = getBrowser();
+      const dispatched = await sendSplitViewMessage(browser, {
+        type: SPLIT_VIEW_MESSAGE_TYPE,
+        action: 'dismiss-pair',
+        pairId,
+      });
+      if (!dispatched) {
+        await dismissPausedPairById(pairId, browser);
+      }
     },
 
     subscribe(listener: () => void): Unsubscribe {

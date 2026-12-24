@@ -2,15 +2,18 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { getBrowserInstance } from '../helpers/browser-instance.ts';
 import {
   getSplitViewIdNone,
-  isSplitViewApiSupported,
+  isSplitViewRuntimeMessage,
   SPLIT_VIEW_SETTINGS_KEY,
+  type SplitViewRuntimeResponse,
   sanitizeSplitViewSettings,
 } from '../helpers/split-view.ts';
 import {
   cleanupRemovedWindow,
   cleanupTabFromPausedPairs,
+  dismissPausedPairById,
   handleWindowBoundsChanged,
   reconcileAllWindows,
+  restorePausedPairById,
   syncWindowBuckets,
 } from '../helpers/split-view-controller.ts';
 
@@ -106,9 +109,34 @@ export function registerSplitViewBackgroundListeners(
     void reconcileAllWindows(browser, { force: false });
   });
 
-  if (isSplitViewApiSupported(browser)) {
-    void reconcileAllWindows(browser, { force: false });
-  }
+  // Serialize Split View mutations from extension pages through the single background SW owner
+  browser.runtime?.onMessage?.addListener((message, _sender, sendResponse) => {
+    if (!isSplitViewRuntimeMessage(message)) {
+      return false;
+    }
+
+    const reply = (response: SplitViewRuntimeResponse) => {
+      sendResponse(response);
+    };
+
+    if (message.action === 'restore-pair') {
+      void restorePausedPairById(message.windowId, message.pairId, browser)
+        .then((restored) => reply({ ok: true, restored }))
+        .catch((error) => {
+          console.error('Failed to restore split pair via background worker:', error);
+          reply({ ok: false });
+        });
+      return true;
+    }
+
+    void dismissPausedPairById(message.pairId, browser)
+      .then(() => reply({ ok: true }))
+      .catch((error) => {
+        console.error('Failed to dismiss split pair via background worker:', error);
+        reply({ ok: false });
+      });
+    return true;
+  });
 }
 
 export default defineBackground(() => {

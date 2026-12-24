@@ -1,33 +1,42 @@
 import { getBrowserInstance } from './browser-instance.ts';
+import {
+  DEFAULT_SPLIT_VIEW_SETTINGS,
+  EMPTY_SPLIT_VIEW_SESSION,
+  type PausedSplitPair,
+  SPLIT_VIEW_HYSTERESIS_PX,
+  SPLIT_VIEW_ID_NONE,
+  SPLIT_VIEW_SESSION_KEY,
+  SPLIT_VIEW_SETTINGS_KEY,
+  SPLIT_VIEW_THRESHOLD_PX,
+  type SplitViewSessionState,
+  type SplitViewSettings,
+  sanitizeSplitViewSession,
+  sanitizeSplitViewSettings,
+  type WindowSizeBucket,
+} from './split-view-shared.ts';
 
-export const SPLIT_VIEW_SETTINGS_KEY = 'bookmarks-cards-split-view-settings';
-export const SPLIT_VIEW_SESSION_KEY = 'bookmarks-cards-split-view-session';
-
-export const SPLIT_VIEW_ID_NONE = -1;
-export const SPLIT_VIEW_THRESHOLD_PX = 1600;
-export const SPLIT_VIEW_HYSTERESIS_PX = 40;
-
-export interface SplitViewSettings {
-  enabled: boolean;
-}
-
-export const DEFAULT_SPLIT_VIEW_SETTINGS: SplitViewSettings = {
-  enabled: false,
-};
-
-export type WindowSizeBucket = 'compact' | 'wide';
-
-export interface PausedSplitPair {
-  id: string;
-  windowId: number;
-  leftTabId: number;
-  rightTabId: number;
-  leftTitle: string;
-  rightTitle: string;
-  leftUrl?: string;
-  rightUrl?: string;
-  pausedAt: number;
-}
+export {
+  classifyWindowWidth,
+  DEFAULT_SPLIT_VIEW_SETTINGS,
+  EMPTY_SPLIT_VIEW_SESSION,
+  formatShortTabLabel,
+  isSplitViewRuntimeMessage,
+  makePausedPairId,
+  type PausedSplitPair,
+  SPLIT_VIEW_HYSTERESIS_PX,
+  SPLIT_VIEW_ID_NONE,
+  SPLIT_VIEW_MESSAGE_TYPE,
+  SPLIT_VIEW_SESSION_KEY,
+  SPLIT_VIEW_SETTINGS_KEY,
+  SPLIT_VIEW_THRESHOLD_PX,
+  type SplitViewRuntimeMessage,
+  type SplitViewRuntimeResponse,
+  type SplitViewSessionState,
+  type SplitViewSettings,
+  sanitizeSplitViewSession,
+  sanitizeSplitViewSettings,
+  type WindowSizeBucket,
+} from './split-view-shared.ts';
 
 export interface ActiveSplitPair {
   splitViewId: number;
@@ -35,16 +44,6 @@ export interface ActiveSplitPair {
   leftTab: chrome.tabs.Tab;
   rightTab: chrome.tabs.Tab;
 }
-
-export interface SplitViewSessionState {
-  windowBuckets: Record<string, WindowSizeBucket>;
-  pausedPairs: PausedSplitPair[];
-}
-
-export const EMPTY_SPLIT_VIEW_SESSION: SplitViewSessionState = {
-  windowBuckets: {},
-  pausedPairs: [],
-};
 
 /**
  * Chrome 155+ Tabs Split View API surface not yet declared in @types/chrome.
@@ -75,63 +74,6 @@ export function isSplitViewApiSupported(
 ): boolean {
   const tabsApi = getSplitViewTabsApi(browser);
   return typeof tabsApi?.createSplit === 'function' && typeof tabsApi?.unsplit === 'function';
-}
-
-export function sanitizeSplitViewSettings(raw: unknown): SplitViewSettings {
-  if (!raw || typeof raw !== 'object') {
-    return { ...DEFAULT_SPLIT_VIEW_SETTINGS };
-  }
-  const record = raw as Partial<Record<keyof SplitViewSettings, unknown>>;
-  return {
-    enabled:
-      typeof record.enabled === 'boolean' ? record.enabled : DEFAULT_SPLIT_VIEW_SETTINGS.enabled,
-  };
-}
-
-function isPausedSplitPair(raw: unknown): raw is PausedSplitPair {
-  if (!raw || typeof raw !== 'object') {
-    return false;
-  }
-  const candidate = raw as Partial<PausedSplitPair>;
-  return (
-    typeof candidate.id === 'string' &&
-    typeof candidate.windowId === 'number' &&
-    typeof candidate.leftTabId === 'number' &&
-    typeof candidate.rightTabId === 'number' &&
-    typeof candidate.leftTitle === 'string' &&
-    typeof candidate.rightTitle === 'string' &&
-    typeof candidate.pausedAt === 'number'
-  );
-}
-
-export function sanitizeSplitViewSession(raw: unknown): SplitViewSessionState {
-  if (!raw || typeof raw !== 'object') {
-    return { windowBuckets: {}, pausedPairs: [] };
-  }
-  const candidate = raw as Partial<SplitViewSessionState>;
-  const windowBuckets: Record<string, WindowSizeBucket> = {};
-  if (candidate.windowBuckets && typeof candidate.windowBuckets === 'object') {
-    for (const [windowId, bucket] of Object.entries(candidate.windowBuckets)) {
-      if (bucket === 'compact' || bucket === 'wide') {
-        windowBuckets[windowId] = bucket;
-      }
-    }
-  }
-  const pausedPairs = Array.isArray(candidate.pausedPairs)
-    ? candidate.pausedPairs.filter(isPausedSplitPair)
-    : [];
-  return { windowBuckets, pausedPairs };
-}
-
-export function classifyWindowWidth(
-  width: number,
-  previousBucket?: WindowSizeBucket,
-  thresholdPx: number = SPLIT_VIEW_THRESHOLD_PX,
-): WindowSizeBucket {
-  if (previousBucket === 'compact') {
-    return width >= thresholdPx + SPLIT_VIEW_HYSTERESIS_PX ? 'wide' : 'compact';
-  }
-  return width < thresholdPx ? 'compact' : 'wide';
 }
 
 export function getTabSplitViewId(
@@ -202,32 +144,6 @@ export function formatTabLabel(tab: Pick<chrome.tabs.Tab, 'title' | 'url'>): str
   return 'Untitled tab';
 }
 
-const TITLE_SEPARATOR_PATTERN = /\s+(?:-|–|—|\|)\s+/;
-const COUNTER_PATTERN = /\(\d+\)/g;
-
-export function formatShortTabLabel(title: string): string {
-  const trimmed = title.trim();
-  if (!trimmed) {
-    return 'Tab';
-  }
-  const firstSegment = trimmed.split(TITLE_SEPARATOR_PATTERN)[0]?.trim() || trimmed;
-  const cleaned = firstSegment.replace(COUNTER_PATTERN, '').replace(/\s+/g, ' ').trim();
-  const words = (cleaned || firstSegment).split(' ').filter(Boolean);
-  if (words.length <= 1) {
-    return words[0] ?? trimmed;
-  }
-  const firstWord = words[0] ?? '';
-  const secondWord = words[1] ?? '';
-  if (firstWord.length > 14) {
-    return firstWord;
-  }
-  return `${firstWord} ${secondWord}`;
-}
-
-export function makePausedPairId(leftTabId: number, rightTabId: number): string {
-  return `${leftTabId}:${rightTabId}`;
-}
-
 export async function readSplitViewSettings(
   browser: typeof chrome | undefined = getBrowserInstance(),
 ): Promise<SplitViewSettings> {
@@ -279,3 +195,10 @@ export async function writeSplitViewSession(
     [SPLIT_VIEW_SESSION_KEY]: sanitizeSplitViewSession(session),
   });
 }
+
+// Re-export unused constants type references safely
+export type { PausedSplitPair as _PausedSplitPair, WindowSizeBucket as _WindowSizeBucket };
+
+void EMPTY_SPLIT_VIEW_SESSION;
+void SPLIT_VIEW_HYSTERESIS_PX;
+void SPLIT_VIEW_THRESHOLD_PX;

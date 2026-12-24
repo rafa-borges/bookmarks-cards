@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AddCandidate } from '../helpers/bookmark-insights.ts';
 import { getSafeHref } from '../helpers/link-click.ts';
 import { formatRelativeTime } from '../helpers/url-normalize.ts';
 import type { UseBookmarkInsightsResult } from '../hooks/useBookmarkInsights.ts';
+import { useDismissibleLayer } from '../hooks/useDismissibleLayer.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 
 type InsightsTab = 'add' | 'cleanup';
@@ -33,12 +34,15 @@ export function InsightsModal({
 }: InsightsModalProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isOpen = controlledOpen ?? uncontrolledOpen;
-  const setIsOpen = (nextOpen: boolean) => {
-    if (controlledOpen === undefined) {
-      setUncontrolledOpen(nextOpen);
-    }
-    onOpenChange?.(nextOpen);
-  };
+  const setIsOpen = useCallback(
+    (nextOpen: boolean) => {
+      if (controlledOpen === undefined) {
+        setUncontrolledOpen(nextOpen);
+      }
+      onOpenChange?.(nextOpen);
+    },
+    [controlledOpen, onOpenChange],
+  );
   const [activeTab, setActiveTab] = useState<InsightsTab>('add');
   const [selectedFolders, setSelectedFolders] = useState<Record<string, string>>({});
 
@@ -66,26 +70,21 @@ export function InsightsModal({
   const totalSuggestions = insights.addCandidates.length + insights.cleanupCandidates.length;
 
   useEffect(() => {
-    if (!isOpen) {
+    if (!isOpen || !hasHistoryPermission) {
       return;
     }
+    void refresh();
+  }, [hasHistoryPermission, isOpen, refresh]);
 
-    if (hasHistoryPermission) {
-      void refresh();
-    }
+  const handleDismiss = useCallback(() => {
+    setIsOpen(false);
+  }, [setIsOpen]);
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (controlledOpen === undefined) {
-          setUncontrolledOpen(false);
-        }
-        onOpenChange?.(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [controlledOpen, hasHistoryPermission, isOpen, onOpenChange, refresh]);
+  useDismissibleLayer({
+    isOpen,
+    onDismiss: handleDismiss,
+    closeOnOutsideClick: false,
+  });
 
   const handleOpen = () => {
     setIsOpen(true);

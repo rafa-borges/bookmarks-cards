@@ -1,6 +1,7 @@
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { OpenTabTarget } from '../helpers/open-tabs.ts';
+import { useDismissibleLayer } from '../hooks/useDismissibleLayer.ts';
 import type { BookmarkCardItem } from '../types/BookmarkCards.ts';
 import { CardItems } from './CardItems.tsx';
 
@@ -41,6 +42,7 @@ export function CollapsedCardPreview({
   const [position, setPosition] = useState<OverlayPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const dismissRefs = useMemo(() => [triggerRef, overlayRef], []);
   const showTimerRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
 
@@ -97,38 +99,29 @@ export function CollapsedCardPreview({
     }
   };
 
+  const handleDismiss = useCallback(() => {
+    clearTimers();
+    setIsOpen(false);
+  }, [clearTimers]);
+
   useEffect(() => clearTimers, [clearTimers]);
+
+  useDismissibleLayer({
+    isOpen,
+    onDismiss: handleDismiss,
+    refs: dismissRefs,
+  });
 
   useEffect(() => {
     if (!isOpen) {
       return;
     }
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        clearTimers();
-        setIsOpen(false);
-      }
-    };
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!triggerRef.current?.contains(target) && !overlayRef.current?.contains(target)) {
-        clearTimers();
-        setIsOpen(false);
-      }
-    };
-
     window.addEventListener('resize', updatePosition);
-    window.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', handlePointerDown);
-
     return () => {
       window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('mousedown', handlePointerDown);
     };
-  }, [clearTimers, isOpen, updatePosition]);
+  }, [isOpen, updatePosition]);
 
   return (
     <div className="m-[3px] flex flex-col">

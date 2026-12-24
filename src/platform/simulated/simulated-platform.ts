@@ -1,52 +1,46 @@
 import type {
   AppPlatform,
-  BookmarkNode,
   ClosedTabRecord,
-  CreateBookmarkInput,
-  HistoryItemRecord,
-  HistoryQuery,
-  HistoryVisitRecord,
-  OpenGroupOptions,
-  OpenLinkOptions,
   OpenTabRecord,
-  OpenTabTarget,
   PausedSplitPairRecord,
-  SplitViewSettingsRecord,
   StorageAreaName,
   StorageChangeMap,
   Unsubscribe,
 } from '../types.ts';
 import {
   getSimulatedScenarioSeed,
-  type SimulatedHistoryEntry,
   type SimulatedScenarioId,
   type SimulatedScenarioSeed,
 } from './scenarios.ts';
+import {
+  createSimulatedBookmarksProvider,
+  createSimulatedSessionsProvider,
+} from './simulated-bookmarks.ts';
 import { createSimulatedFaviconResolver } from './simulated-favicons.ts';
+import { createSimulatedHistoryProvider } from './simulated-history.ts';
+import { createSimulatedSplitViewProvider } from './simulated-split-view.ts';
+import {
+  clearNamespaceLocalStorage,
+  cloneBookmarkTree,
+  formatHostLabel,
+  type PersistedSimulatedState,
+  type SimulatedActionEvent,
+  type SimulatedActionKind,
+  type SimulatedNavigationMode,
+  type SimulatedPersistenceMode,
+  type SimulatedRuntimeContext,
+  safeReadLocalStorage,
+  safeWriteLocalStorage,
+} from './simulated-state.ts';
+import { createSimulatedStorageProvider } from './simulated-storage.ts';
+import { createSimulatedTabsProvider } from './simulated-tabs.ts';
 
-export type SimulatedNavigationMode = 'simulated' | 'real';
-export type SimulatedPersistenceMode = 'memory' | 'localStorage';
-
-export type SimulatedActionKind =
-  | 'open-link'
-  | 'open-group'
-  | 'switch-tab'
-  | 'close-tab'
-  | 'bookmark-add'
-  | 'bookmark-remove'
-  | 'permission-change'
-  | 'split-view'
-  | 'history-visit'
-  | 'reset';
-
-export interface SimulatedActionEvent {
-  readonly id: number;
-  readonly kind: SimulatedActionKind;
-  readonly title: string;
-  readonly detail: string;
-  readonly url?: string;
-  readonly timestamp: number;
-}
+export type {
+  SimulatedActionEvent,
+  SimulatedActionKind,
+  SimulatedNavigationMode,
+  SimulatedPersistenceMode,
+};
 
 export interface SimulatedControllerSnapshot {
   readonly scenarioId: SimulatedScenarioId;
@@ -88,143 +82,7 @@ export interface SimulatedPlatformBundle {
   readonly controller: SimulatedController;
 }
 
-interface MutableBookmarkNode {
-  id: string;
-  title: string;
-  url?: string;
-  parentId?: string;
-  index?: number;
-  dateAdded?: number;
-  children?: MutableBookmarkNode[];
-}
-
-interface PersistedSimulatedState {
-  bookmarkTree: MutableBookmarkNode[];
-  openTabs: OpenTabRecord[];
-  recentlyClosed: ClosedTabRecord[];
-  history: SimulatedHistoryEntry[];
-  hasHistoryPermission: boolean;
-  splitViewSupported: boolean;
-  splitViewSettings: SplitViewSettingsRecord;
-  pausedSplitPairs: PausedSplitPairRecord[];
-  nextBookmarkId: number;
-  nextTabId: number;
-}
-
 const MAX_RECENT_ACTIONS = 20;
-
-function cloneBookmarkTree(nodes: readonly BookmarkNode[]): MutableBookmarkNode[] {
-  return nodes.map((node) => ({
-    ...node,
-    children: node.children ? cloneBookmarkTree(node.children) : undefined,
-  }));
-}
-
-function insertBookmarkIntoTree(
-  nodes: MutableBookmarkNode[],
-  input: CreateBookmarkInput,
-  newNode: MutableBookmarkNode,
-): boolean {
-  const targetParentId = input.parentId ?? '1';
-  for (const node of nodes) {
-    if (node.id === targetParentId && Array.isArray(node.children)) {
-      const mutableChildren = [...node.children];
-      const insertIndex =
-        typeof input.index === 'number' && input.index >= 0 && input.index <= mutableChildren.length
-          ? input.index
-          : mutableChildren.length;
-      mutableChildren.splice(insertIndex, 0, {
-        ...newNode,
-        parentId: targetParentId,
-        index: insertIndex,
-      });
-      node.children = mutableChildren.map((child, idx) => ({ ...child, index: idx }));
-      return true;
-    }
-    if (node.children && insertBookmarkIntoTree(node.children, input, newNode)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function removeBookmarkFromTree(nodes: MutableBookmarkNode[], id: string): BookmarkNode | null {
-  for (let index = 0; index < nodes.length; index++) {
-    const node = nodes[index];
-    if (!node) {
-      continue;
-    }
-    if (node.id === id) {
-      nodes.splice(index, 1);
-      return node;
-    }
-    if (node.children) {
-      const mutableChildren = [...node.children];
-      const removed = removeBookmarkFromTree(mutableChildren, id);
-      if (removed) {
-        node.children = mutableChildren.map((child, idx) => ({ ...child, index: idx }));
-        return removed;
-      }
-    }
-  }
-  return null;
-}
-
-function formatHostLabel(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
-}
-
-function safeReadLocalStorage(key: string): string | null {
-  try {
-    return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
-  } catch {
-    return null;
-  }
-}
-
-function safeWriteLocalStorage(key: string, value: string): void {
-  try {
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(key, value);
-    }
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-}
-
-function safeRemoveLocalStorage(key: string): void {
-  try {
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem(key);
-    }
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-}
-
-function clearNamespaceLocalStorage(prefix: string): void {
-  try {
-    if (typeof window === 'undefined') {
-      return;
-    }
-    const keysToRemove: string[] = [];
-    for (let index = 0; index < window.localStorage.length; index++) {
-      const key = window.localStorage.key(index);
-      if (key?.startsWith(prefix)) {
-        keysToRemove.push(key);
-      }
-    }
-    for (const key of keysToRemove) {
-      window.localStorage.removeItem(key);
-    }
-  } catch {
-    // Ignore storage errors in restricted environments
-  }
-}
 
 export function createSimulatedPlatform(
   options: CreateSimulatedPlatformOptions = {},
@@ -373,29 +231,6 @@ export function createSimulatedPlatform(
     }
   };
 
-  const readAreaValue = (area: StorageAreaName, key: string): unknown => {
-    if (persistence === 'localStorage') {
-      const raw = safeReadLocalStorage(`${areaPrefix(area)}${key}`);
-      if (raw === null) {
-        return undefined;
-      }
-      try {
-        return JSON.parse(raw) as unknown;
-      } catch {
-        return undefined;
-      }
-    }
-    return memoryAreas[area].get(key);
-  };
-
-  const writeAreaValue = (area: StorageAreaName, key: string, value: unknown): void => {
-    if (persistence === 'localStorage') {
-      safeWriteLocalStorage(`${areaPrefix(area)}${key}`, JSON.stringify(value));
-    } else {
-      memoryAreas[area].set(key, value);
-    }
-  };
-
   const addSimulatedTab = (url: string, title?: string): OpenTabRecord => {
     const existing = state.openTabs.find((tab) => tab.url === url);
     if (existing) {
@@ -414,398 +249,40 @@ export function createSimulatedPlatform(
     return created;
   };
 
-  const favicons = createSimulatedFaviconResolver();
+  const ctx: SimulatedRuntimeContext = {
+    scenarioId,
+    persistence,
+    namespace,
+    fastCachePrefix,
+    areaPrefix,
+    getState: () => state,
+    getNavigationMode: () => navigationMode,
+    memoryFastCache,
+    memoryAreas,
+    bookmarkListeners,
+    sessionListeners,
+    tabListeners,
+    permissionListeners,
+    historyListeners,
+    splitViewListeners,
+    storageListeners,
+    fastCacheListeners,
+    persistState,
+    notifySet,
+    notifyController,
+    emitAction,
+    addSimulatedTab,
+  };
 
   const platform: AppPlatform = {
     id: `simulated:${scenarioId}`,
-    favicons,
-
-    bookmarks: {
-      async getTree(): Promise<BookmarkNode[]> {
-        return cloneBookmarkTree(state.bookmarkTree);
-      },
-
-      async create(input: CreateBookmarkInput): Promise<BookmarkNode> {
-        const created: MutableBookmarkNode = {
-          id: `sim-bm-${state.nextBookmarkId++}`,
-          parentId: input.parentId ?? '1',
-          index: input.index,
-          title: input.title,
-          url: input.url,
-          dateAdded: Date.now(),
-        };
-        const inserted = insertBookmarkIntoTree(state.bookmarkTree, input, created);
-        if (!inserted) {
-          // Fall back to appending under the first bookmark container
-          const rootContainer = state.bookmarkTree[0]?.children?.[0];
-          if (rootContainer?.children) {
-            rootContainer.children = [
-              ...rootContainer.children,
-              { ...created, parentId: rootContainer.id },
-            ];
-          }
-        }
-        persistState();
-        notifySet(bookmarkListeners);
-        emitAction('bookmark-add', 'Added bookmark', input.title || input.url, input.url);
-        return created;
-      },
-
-      async remove(id: string): Promise<void> {
-        const removed = removeBookmarkFromTree(state.bookmarkTree, id);
-        if (removed) {
-          persistState();
-          notifySet(bookmarkListeners);
-          emitAction(
-            'bookmark-remove',
-            'Removed bookmark',
-            removed.title || removed.url || id,
-            removed.url,
-          );
-        }
-      },
-
-      subscribe(listener: () => void): Unsubscribe {
-        bookmarkListeners.add(listener);
-        return () => {
-          bookmarkListeners.delete(listener);
-        };
-      },
-    },
-
-    sessions: {
-      isAvailable: true,
-
-      async getRecentlyClosed(maxResults: number): Promise<ClosedTabRecord[]> {
-        return state.recentlyClosed.slice(0, maxResults).map((item) => ({ ...item }));
-      },
-
-      subscribe(listener: () => void): Unsubscribe {
-        sessionListeners.add(listener);
-        return () => {
-          sessionListeners.delete(listener);
-        };
-      },
-    },
-
-    history: {
-      isAvailable: true,
-
-      async hasPermission(): Promise<boolean> {
-        return state.hasHistoryPermission;
-      },
-
-      requestPermission(): Promise<boolean> {
-        state.hasHistoryPermission = true;
-        persistState();
-        for (const listener of permissionListeners) {
-          listener(true);
-        }
-        emitAction(
-          'permission-change',
-          'History permission granted',
-          'Simulated Chrome history access enabled',
-        );
-        return Promise.resolve(true);
-      },
-
-      async revokePermission(): Promise<boolean> {
-        state.hasHistoryPermission = false;
-        persistState();
-        for (const listener of permissionListeners) {
-          listener(false);
-        }
-        emitAction(
-          'permission-change',
-          'History permission revoked',
-          'Simulated Chrome history access disabled',
-        );
-        return true;
-      },
-
-      subscribePermission(listener: (granted: boolean) => void): Unsubscribe {
-        permissionListeners.add(listener);
-        return () => {
-          permissionListeners.delete(listener);
-        };
-      },
-
-      async search(query: HistoryQuery): Promise<HistoryItemRecord[]> {
-        if (!state.hasHistoryPermission) {
-          return [];
-        }
-        const needle = query.text.trim().toLowerCase();
-        const startTime = query.startTime ?? 0;
-        const maxResults = query.maxResults ?? 1000;
-
-        return state.history
-          .filter((item) => {
-            if (item.lastVisitTime < startTime) {
-              return false;
-            }
-            if (!needle) {
-              return true;
-            }
-            return (
-              item.title.toLowerCase().includes(needle) || item.url.toLowerCase().includes(needle)
-            );
-          })
-          .slice(0, maxResults)
-          .map((item) => ({
-            id: item.id,
-            url: item.url,
-            title: item.title,
-            visitCount: item.visitCount,
-            typedCount: item.typedCount,
-            lastVisitTime: item.lastVisitTime,
-          }));
-      },
-
-      async getVisits(url: string): Promise<HistoryVisitRecord[]> {
-        if (!state.hasHistoryPermission) {
-          return [];
-        }
-        const match = state.history.find((item) => item.url === url);
-        if (!match) {
-          return [];
-        }
-        return match.visitTimes.map((visitTime) => ({ visitTime }));
-      },
-
-      subscribeHistory(listener: () => void): Unsubscribe {
-        historyListeners.add(listener);
-        return () => {
-          historyListeners.delete(listener);
-        };
-      },
-    },
-
-    tabs: {
-      get interceptPlainLinkClicks(): boolean {
-        return navigationMode === 'simulated';
-      },
-
-      async queryOpenTabs(): Promise<{ tabs: OpenTabRecord[]; currentWindowId?: number }> {
-        return {
-          tabs: state.openTabs.map((tab) => ({ ...tab })),
-          currentWindowId: 1,
-        };
-      },
-
-      subscribe(listener: () => void): Unsubscribe {
-        tabListeners.add(listener);
-        return () => {
-          tabListeners.delete(listener);
-        };
-      },
-
-      async openLink(url: string, linkOptions?: OpenLinkOptions): Promise<void> {
-        const label = linkOptions?.title || formatHostLabel(url);
-        if (navigationMode === 'real') {
-          emitAction(
-            'open-link',
-            linkOptions?.newTab ? 'Opened in new tab' : 'Navigating to link',
-            label,
-            url,
-          );
-          if (linkOptions?.newTab) {
-            window.open(url, '_blank', 'noopener,noreferrer');
-          } else {
-            window.location.assign(url);
-          }
-          return;
-        }
-
-        addSimulatedTab(url, label);
-        emitAction(
-          'open-link',
-          linkOptions?.newTab ? 'Opened in simulated new tab' : 'Opened simulated tab',
-          label,
-          url,
-        );
-      },
-
-      async openGroup(urls: readonly string[], groupOptions?: OpenGroupOptions): Promise<void> {
-        if (urls.length === 0) {
-          return;
-        }
-        const groupName = groupOptions?.title ?? 'Card';
-        if (navigationMode === 'real') {
-          for (const url of urls) {
-            window.open(url, '_blank', 'noopener,noreferrer');
-          }
-          emitAction(
-            'open-group',
-            `Opened ${urls.length} ${urls.length === 1 ? 'tab' : 'tabs'}`,
-            `Opened all links from "${groupName}" in browser tabs`,
-          );
-          return;
-        }
-
-        for (const url of urls) {
-          addSimulatedTab(url);
-        }
-        emitAction(
-          'open-group',
-          `Opened ${urls.length} ${urls.length === 1 ? 'tab' : 'tabs'} in tab group`,
-          `Simulated Chrome tab group for "${groupName}"`,
-        );
-      },
-
-      async switchToTab(
-        target: OpenTabTarget,
-        fallbackUrl?: string,
-        title?: string,
-      ): Promise<void> {
-        const match = state.openTabs.find((tab) => tab.id === target.tabId);
-        const label =
-          title ||
-          match?.title ||
-          (fallbackUrl ? formatHostLabel(fallbackUrl) : `Tab #${target.tabId}`);
-        const url = match?.url ?? fallbackUrl;
-
-        if (navigationMode === 'real' && url) {
-          emitAction('switch-tab', 'Opened active link', label, url);
-          window.open(url, '_blank', 'noopener,noreferrer');
-          return;
-        }
-
-        emitAction(
-          'switch-tab',
-          'Switched to open tab',
-          `${label} (Window ${target.windowId})`,
-          url,
-        );
-      },
-    },
-
-    storage: {
-      readFastCache(key: string): string | null {
-        if (persistence === 'localStorage') {
-          return safeReadLocalStorage(`${fastCachePrefix}${key}`);
-        }
-        return memoryFastCache.get(key) ?? null;
-      },
-
-      writeFastCache(key: string, value: string): void {
-        if (persistence === 'localStorage') {
-          safeWriteLocalStorage(`${fastCachePrefix}${key}`, value);
-        } else {
-          memoryFastCache.set(key, value);
-        }
-      },
-
-      removeFastCache(key: string): void {
-        if (persistence === 'localStorage') {
-          safeRemoveLocalStorage(`${fastCachePrefix}${key}`);
-        } else {
-          memoryFastCache.delete(key);
-        }
-      },
-
-      async get(
-        area: StorageAreaName,
-        keys: string | readonly string[],
-      ): Promise<Record<string, unknown>> {
-        const keyList = Array.isArray(keys) ? keys : [keys as string];
-        const result: Record<string, unknown> = {};
-        for (const key of keyList) {
-          const val = readAreaValue(area, key);
-          if (val !== undefined) {
-            result[key] = val;
-          }
-        }
-        return result;
-      },
-
-      async set(area: StorageAreaName, items: Record<string, unknown>): Promise<void> {
-        const changes: StorageChangeMap = {};
-        for (const [key, newValue] of Object.entries(items)) {
-          const oldValue = readAreaValue(area, key);
-          writeAreaValue(area, key, newValue);
-          changes[key] = { oldValue, newValue };
-        }
-        for (const listener of storageListeners) {
-          listener(changes, area);
-        }
-      },
-
-      subscribe(listener: (changes: StorageChangeMap, area: StorageAreaName) => void): Unsubscribe {
-        storageListeners.add(listener);
-        return () => {
-          storageListeners.delete(listener);
-        };
-      },
-
-      subscribeFastCache(listener: (key: string, newValue: string | null) => void): Unsubscribe {
-        fastCacheListeners.add(listener);
-        return () => {
-          fastCacheListeners.delete(listener);
-        };
-      },
-    },
-
-    splitView: {
-      get isSupported(): boolean {
-        return state.splitViewSupported;
-      },
-
-      async getState() {
-        return {
-          settings: { ...state.splitViewSettings },
-          windowId: 1,
-          pausedPairs: state.pausedSplitPairs.map((pair) => ({ ...pair })),
-        };
-      },
-
-      async setEnabled(enabled: boolean): Promise<void> {
-        state.splitViewSettings = { enabled };
-        persistState();
-        notifySet(splitViewListeners);
-        emitAction(
-          'split-view',
-          enabled ? 'Auto Split View enabled' : 'Auto Split View disabled',
-          enabled
-            ? 'Narrow windows will pause active split views'
-            : 'Paused pairs remain manageable',
-        );
-      },
-
-      async restorePair(_windowId: number, pairId: string): Promise<void> {
-        const pair = state.pausedSplitPairs.find((candidate) => candidate.id === pairId);
-        state.pausedSplitPairs = state.pausedSplitPairs.filter(
-          (candidate) => candidate.id !== pairId,
-        );
-        persistState();
-        notifySet(splitViewListeners);
-        if (pair) {
-          emitAction('split-view', 'Restored split view', `${pair.leftTitle} ⇄ ${pair.rightTitle}`);
-        }
-      },
-
-      async dismissPair(pairId: string): Promise<void> {
-        const pair = state.pausedSplitPairs.find((candidate) => candidate.id === pairId);
-        state.pausedSplitPairs = state.pausedSplitPairs.filter(
-          (candidate) => candidate.id !== pairId,
-        );
-        persistState();
-        notifySet(splitViewListeners);
-        if (pair) {
-          emitAction(
-            'split-view',
-            'Dismissed paused split view',
-            `${pair.leftTitle} ⇄ ${pair.rightTitle}`,
-          );
-        }
-      },
-
-      subscribe(listener: () => void): Unsubscribe {
-        splitViewListeners.add(listener);
-        return () => {
-          splitViewListeners.delete(listener);
-        };
-      },
-    },
+    favicons: createSimulatedFaviconResolver(),
+    bookmarks: createSimulatedBookmarksProvider(ctx),
+    sessions: createSimulatedSessionsProvider(ctx),
+    history: createSimulatedHistoryProvider(ctx),
+    tabs: createSimulatedTabsProvider(ctx),
+    storage: createSimulatedStorageProvider(ctx),
+    splitView: createSimulatedSplitViewProvider(ctx),
   };
 
   const controller: SimulatedController = {

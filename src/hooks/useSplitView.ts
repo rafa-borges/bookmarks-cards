@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_SPLIT_VIEW_SETTINGS,
   type PausedSplitPair,
   type SplitViewSettings,
-} from '../helpers/split-view.ts';
+} from '../helpers/split-view-shared.ts';
 import { usePlatform } from '../platform/PlatformContext.tsx';
 
 export interface UseSplitViewResult {
@@ -98,13 +98,16 @@ export function useSplitView(): UseSplitViewResult {
     [platform, refreshState],
   );
 
-  return {
-    isSupported,
-    settings,
-    windowId,
-    pausedPairs,
-    setEnabled,
-    restorePair,
-    dismissPair,
-  };
+  return useMemo(
+    () => ({
+      isSupported,
+      settings,
+      windowId,
+      pausedPairs,
+      setEnabled,
+      restorePair,
+      dismissPair,
+    }),
+    [dismissPair, isSupported, pausedPairs, restorePair, setEnabled, settings, windowId],
+  );
 }

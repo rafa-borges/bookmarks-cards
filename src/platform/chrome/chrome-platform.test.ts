@@ -281,4 +281,43 @@ describe('createChromePlatform', () => {
     unsub();
     expect(onChanged.listenerCount).toBe(0);
   });
+
+  it('dispatches Split View restore/dismiss mutations via runtime.sendMessage and falls back when no receiver exists', async () => {
+    const sendMessage = vi.fn().mockResolvedValue({ ok: true, restored: true });
+    const mockChrome = {
+      runtime: { sendMessage },
+      tabs: {
+        createSplit: vi.fn(),
+        unsplit: vi.fn(),
+      },
+      storage: {
+        session: {
+          get: vi.fn().mockResolvedValue({}),
+          set: vi.fn().mockResolvedValue(undefined),
+        },
+      },
+    } as unknown as typeof chrome;
+
+    const platform = createChromePlatform(mockChrome);
+    await platform.splitView.restorePair(1, '10:11');
+    await platform.splitView.dismissPair('10:11');
+
+    expect(sendMessage).toHaveBeenNthCalledWith(1, {
+      type: 'bookmarks-cards:split-view',
+      action: 'restore-pair',
+      windowId: 1,
+      pairId: '10:11',
+    });
+    expect(sendMessage).toHaveBeenNthCalledWith(2, {
+      type: 'bookmarks-cards:split-view',
+      action: 'dismiss-pair',
+      pairId: '10:11',
+    });
+
+    // Missing receiver falls back to direct local session mutation without throwing
+    sendMessage.mockRejectedValueOnce(
+      new Error('Could not establish connection. Receiving end does not exist.'),
+    );
+    await expect(platform.splitView.dismissPair('10:11')).resolves.toBeUndefined();
+  });
 });

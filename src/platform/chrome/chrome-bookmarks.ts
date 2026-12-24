@@ -4,11 +4,7 @@ import type {
   CreateBookmarkInput,
   Unsubscribe,
 } from '../types.ts';
-
-interface ChromeEventLike {
-  addListener: (listener: () => void) => void;
-  removeListener: (listener: () => void) => void;
-}
+import { subscribeChromeEvents } from './chrome-events.ts';
 
 function toBookmarkNode(node: chrome.bookmarks.BookmarkTreeNode): BookmarkNode {
   return {
@@ -59,24 +55,16 @@ export function createChromeBookmarksProvider(
 
     subscribe(listener: () => void): Unsubscribe {
       const browser = getBrowser();
-      const candidateEvents: Array<ChromeEventLike | undefined> = [
-        browser?.bookmarks?.onCreated,
-        browser?.bookmarks?.onRemoved,
-        browser?.bookmarks?.onChanged,
-        browser?.bookmarks?.onMoved,
-        browser?.bookmarks?.onChildrenReordered,
-      ];
-      const events = candidateEvents.filter((event): event is ChromeEventLike =>
-        Boolean(event?.addListener),
+      return subscribeChromeEvents(
+        [
+          browser?.bookmarks?.onCreated,
+          browser?.bookmarks?.onRemoved,
+          browser?.bookmarks?.onChanged,
+          browser?.bookmarks?.onMoved,
+          browser?.bookmarks?.onChildrenReordered,
+        ],
+        listener,
       );
-      for (const event of events) {
-        event.addListener(listener);
-      }
-      return () => {
-        for (const event of events) {
-          event.removeListener(listener);
-        }
-      };
     },
   };
 }
