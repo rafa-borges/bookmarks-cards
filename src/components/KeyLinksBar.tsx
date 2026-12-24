@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import { getSafeHref, handleBookmarkLinkClick } from '../helpers/link-click.ts';
 import { findOpenTabForUrl, type OpenTabTarget } from '../helpers/open-tabs.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 import { OpenTabIndicator } from './OpenTabIndicator.tsx';
@@ -39,31 +39,23 @@ export function KeyLinksBar({
               ? 'No visits in 90 days'
               : undefined;
 
-          const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-            if (
-              event.button === 0 &&
-              !event.metaKey &&
-              !event.ctrlKey &&
-              !event.shiftKey &&
-              !event.altKey
-            ) {
-              if (openTab && onSwitchToTab) {
-                event.preventDefault();
-                void onSwitchToTab(openTab, item.url, item.name);
-              } else if (onOpenLink && onOpenLink(item.url, item.name) !== false) {
-                event.preventDefault();
-              }
-            }
-          };
-
           return (
             <a
               key={item.id}
-              href={item.url}
+              href={getSafeHref(item.url)}
               title={title}
               data-unused={isUnused ? 'true' : undefined}
               data-open-tab={openTab ? 'true' : undefined}
-              onClick={handleClick}
+              onClick={(event) =>
+                handleBookmarkLinkClick({
+                  event,
+                  url: item.url,
+                  title: item.name,
+                  openTab,
+                  onSwitchToTab,
+                  onOpenLink,
+                })
+              }
               className={`group relative m-[2px] block min-h-[24px] flex-auto cursor-pointer bg-highlight py-0 pr-[6px] pl-[8px] text-center font-heading text-[length:var(--size-key)] leading-[var(--leading-key)] [font-weight:var(--weight-key)] tracking-[var(--tracking-heading)] text-key-text no-underline transition-opacity hover:rounded-[4px] hover:bg-key-hover-bg hover:text-key-hover-text ${
                 isUnused ? 'opacity-45 hover:opacity-100' : ''
               }`}

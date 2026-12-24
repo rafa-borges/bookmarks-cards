@@ -2,7 +2,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPlatformWrapper, createTestPlatform } from '../test/test-platform.tsx';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
-import { INSIGHTS_DIM_KEY, useBookmarkInsights } from './useBookmarkInsights.ts';
+import {
+  INSIGHTS_DIM_KEY,
+  INSIGHTS_REFRESH_DEBOUNCE_MS,
+  useBookmarkInsights,
+} from './useBookmarkInsights.ts';
 import type { UseHistoryPermissionResult } from './useHistoryPermission.ts';
 
 const sampleCards: BookmarkCard[] = [
@@ -28,7 +32,12 @@ function createSharedPermission(hasHistoryPermission: boolean): UseHistoryPermis
 
 describe('useBookmarkInsights', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
   });
 
   it('defaults dimUnusedOnCards to false when nothing is stored, even after history permission is granted', async () => {
@@ -97,5 +106,95 @@ describe('useBookmarkInsights', () => {
     await waitFor(() => {
       expect(rehydrated.current.dimUnusedOnCards).toBe(true);
     });
+  });
+
+  it('skips eager history search and subscriptions when inactive and dimUnusedOnCards is false', () => {
+    const { platform } = createTestPlatform({ seed: { hasHistoryPermission: true } });
+    const searchSpy = vi.spyOn(platform.history, 'search');
+    const subscribeSpy = vi.spyOn(platform.history, 'subscribeHistory');
+
+    renderHook(
+      () =>
+        useBookmarkInsights(sampleCards, sampleCards, createSharedPermission(true), {
+          active: false,
+        }),
+      { wrapper: createPlatformWrapper(platform) },
+    );
+
+    expect(searchSpy).not.toHaveBeenCalled();
+    expect(subscribeSpy).not.toHaveBeenCalled();
+  });
+
+  it('loads when activated, debounces history bursts, and defers refreshes while hidden', async () => {
+    vi.useFakeTimers();
+
+    let historyListener: (() => void) | null = null;
+    const base = createTestPlatform({ seed: { hasHistoryPermission: true } });
+    const searchSpy = vi.fn().mockResolvedValue([]);
+    const platform = {
+      ...base.platform,
+      history: {
+        ...base.platform.history,
+        search: searchSpy,
+        subscribeHistory: vi.fn((fn: () => void) => {
+          historyListener = fn;
+          return () => {};
+        }),
+      },
+    };
+
+    const sharedPermission = createSharedPermission(true);
+    const { rerender } = renderHook(
+      ({ active }) => useBookmarkInsights(sampleCards, sampleCards, sharedPermission, { active }),
+      {
+        initialProps: { active: false },
+        wrapper: createPlatformWrapper(platform),
+      },
+    );
+
+    expect(searchSpy).not.toHaveBeenCalled();
+
+    rerender({ active: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(searchSpy).toHaveBeenCalledTimes(1);
+
+    // Burst of history events debounces into a single search
+    act(() => {
+      historyListener?.();
+      historyListener?.();
+      vi.advanceTimersByTime(INSIGHTS_REFRESH_DEBOUNCE_MS - 1);
+    });
+    expect(searchSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+      await Promise.resolve();
+    });
+    expect(searchSpy).toHaveBeenCalledTimes(2);
+
+    // Events while hidden are deferred until tab becomes visible
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+
+    await act(async () => {
+      historyListener?.();
+      vi.advanceTimersByTime(INSIGHTS_REFRESH_DEBOUNCE_MS);
+      await Promise.resolve();
+    });
+    expect(searchSpy).toHaveBeenCalledTimes(2);
+
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(searchSpy).toHaveBeenCalledTimes(3);
   });
 });
