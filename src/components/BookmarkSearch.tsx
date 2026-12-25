@@ -13,6 +13,7 @@ import {
   searchBookmarks,
 } from '../helpers/bookmark-search.ts';
 import type { SearchIconPosition } from '../helpers/extension-settings.ts';
+import { getSafeHref, handleBookmarkLinkClick } from '../helpers/link-click.ts';
 import { findOpenTabForUrl, type OpenTabTarget } from '../helpers/open-tabs.ts';
 import type { OpenLinkOptions } from '../platform/types.ts';
 import type { BookmarkSpace } from '../types/BookmarkCards.ts';
@@ -26,6 +27,7 @@ interface BookmarkSearchProps {
     title?: string,
   ) => void | Promise<void>;
   onOpenLink?: (url: string, options?: OpenLinkOptions) => void | Promise<void>;
+  onPlainLinkClick?: (url: string, title: string) => boolean | undefined;
   position?: SearchIconPosition;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -107,6 +109,7 @@ export function BookmarkSearch({
   openTabsByUrl,
   onSwitchToTab,
   onOpenLink,
+  onPlainLinkClick,
   position = 'right',
   isOpen: controlledIsOpen,
   onOpenChange,
@@ -330,19 +333,15 @@ export function BookmarkSearch({
     result: SearchableBookmark,
     openTab: OpenTabTarget | undefined,
   ) => {
-    if (
-      openTab &&
-      onSwitchToTab &&
-      event.button === 0 &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.shiftKey &&
-      !event.altKey
-    ) {
-      event.preventDefault();
-      closeSearch(false);
-      void onSwitchToTab(openTab, result.url);
-    }
+    handleBookmarkLinkClick({
+      event,
+      url: result.url,
+      title: result.name,
+      openTab,
+      onSwitchToTab,
+      onOpenLink: onPlainLinkClick,
+      onBeforeNavigate: () => closeSearch(false),
+    });
   };
 
   const shortcutHint = isMacPlatform() ? '/ or ⌘K' : '/ or Ctrl+K';
@@ -427,7 +426,7 @@ export function BookmarkSearch({
                         ref={(node) => {
                           resultRefs.current[index] = node;
                         }}
-                        href={result.url}
+                        href={getSafeHref(result.url)}
                         title={openTab ? 'Already open — click to switch tab' : result.url}
                         data-active={isActive ? 'true' : undefined}
                         data-open-tab={openTab ? 'true' : undefined}

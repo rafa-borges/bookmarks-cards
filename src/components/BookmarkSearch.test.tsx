@@ -441,7 +441,30 @@ describe('BookmarkSearch', () => {
     expect(onSwitchToTab).toHaveBeenCalledWith(
       { tabId: 42, windowId: 1 },
       'https://roadmap.example.com',
+      'Roadmap',
     );
+    expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
+  });
+
+  it('routes plain mouse clicks on non-open results through onPlainLinkClick and closes search', () => {
+    const onPlainLinkClick = vi.fn(() => true);
+
+    render(<BookmarkSearch spaces={fixtureSpaces} onPlainLinkClick={onPlainLinkClick} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'roadmap' } });
+
+    const roadmapLink = screen.getAllByRole('link')[0] as HTMLElement;
+
+    // Cmd+click preserves native new-tab behavior
+    const cmdClick = fireEvent.click(roadmapLink, { button: 0, metaKey: true });
+    expect(cmdClick).toBe(true);
+    expect(onPlainLinkClick).not.toHaveBeenCalled();
+
+    // Plain click delegates to onPlainLinkClick, prevents navigation, and closes search
+    const plainClick = fireEvent.click(roadmapLink, { button: 0 });
+    expect(plainClick).toBe(false);
+    expect(onPlainLinkClick).toHaveBeenCalledWith('https://roadmap.example.com', 'Roadmap');
     expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
   });
 

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { BookmarkLookup } from '../helpers/bookmark-match.ts';
 import {
-  type LoadTrendingContentOptions,
-  loadTrendingContentCard,
+  buildTrendingCardFromEntries,
+  fetchTrendingHistoryEntries,
+  type TrendingHistoryEntry,
 } from '../helpers/trending-content.ts';
 import { usePlatform } from '../platform/PlatformContext.tsx';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
@@ -30,14 +31,14 @@ export function useTrendingContent({
   excludedNormalizedUrls,
 }: UseTrendingContentOptions): UseTrendingContentResult {
   const platform = usePlatform();
-  const [trendingCard, setTrendingCard] = useState<BookmarkCard | null>(null);
+  const [entries, setEntries] = useState<readonly TrendingHistoryEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const isActiveMode = enabled && hasHistoryPermission;
 
   useEffect(() => {
     if (!isActiveMode) {
-      setTrendingCard(null);
+      setEntries([]);
       setIsLoading(false);
       return;
     }
@@ -45,30 +46,38 @@ export function useTrendingContent({
     let isActive = true;
     let debounceTimer: number | null = null;
     let requestId = 0;
+    let pendingRefresh = false;
 
     const refreshTrending = async () => {
       const currentRequestId = ++requestId;
       setIsLoading(true);
       try {
-        const loadOptions: LoadTrendingContentOptions = {
-          limit,
+        const nextEntries = await fetchTrendingHistoryEntries({
           historyProvider: platform.history,
-          getFaviconUrl: (pageUrl) => platform.favicons.getFaviconUrl(pageUrl),
-          ...(bookmarkLookup ? { bookmarkLookup } : {}),
-          ...(excludedNormalizedUrls ? { excludedNormalizedUrls } : {}),
-        };
-        const nextCard = await loadTrendingContentCard(loadOptions);
+        });
         if (isActive && currentRequestId === requestId) {
-          setTrendingCard(nextCard);
+          setEntries(nextEntries);
           setIsLoading(false);
         }
       } catch (error) {
         console.error('Failed to load trending content:', error);
         if (isActive && currentRequestId === requestId) {
-          setTrendingCard(null);
+          setEntries([]);
           setIsLoading(false);
         }
       }
+    };
+
+    const triggerRefresh = () => {
+      if (!isActive) {
+        return;
+      }
+      if (document.visibilityState === 'hidden') {
+        pendingRefresh = true;
+        return;
+      }
+      pendingRefresh = false;
+      void refreshTrending();
     };
 
     const scheduleRefresh = () => {
@@ -77,13 +86,20 @@ export function useTrendingContent({
       }
       debounceTimer = window.setTimeout(() => {
         debounceTimer = null;
-        void refreshTrending();
+        triggerRefresh();
       }, TRENDING_REFRESH_DEBOUNCE_MS);
     };
 
-    void refreshTrending();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && pendingRefresh) {
+        triggerRefresh();
+      }
+    };
+
+    triggerRefresh();
 
     const unsubscribeHistory = platform.history.subscribeHistory(scheduleRefresh);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       isActive = false;
@@ -91,11 +107,27 @@ export function useTrendingContent({
         window.clearTimeout(debounceTimer);
       }
       unsubscribeHistory();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [isActiveMode, limit, bookmarkLookup, excludedNormalizedUrls, platform]);
+  }, [isActiveMode, platform]);
 
-  return {
-    trendingCard: isActiveMode ? trendingCard : null,
-    isLoading: isActiveMode ? isLoading : false,
-  };
+  const trendingCard = useMemo(() => {
+    if (!isActiveMode) {
+      return null;
+    }
+    return buildTrendingCardFromEntries(entries, {
+      limit,
+      bookmarkLookup,
+      excludedNormalizedUrls,
+      getFaviconUrl: (pageUrl) => platform.favicons.getFaviconUrl(pageUrl),
+    });
+  }, [isActiveMode, entries, limit, bookmarkLookup, excludedNormalizedUrls, platform]);
+
+  return useMemo(
+    () => ({
+      trendingCard,
+      isLoading: isActiveMode ? isLoading : false,
+    }),
+    [isActiveMode, isLoading, trendingCard],
+  );
 }

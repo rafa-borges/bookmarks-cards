@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePlatform } from '../platform/PlatformContext.tsx';
 
 export interface UseHistoryPermissionOptions {
@@ -86,10 +86,18 @@ export function useHistoryPermission(
     }
   }, [platform]);
 
-  return {
-    hasHistoryPermission,
-    isHistoryApiAvailable,
-    requestHistoryPermission,
-    revokeHistoryPermission,
-  };
+  return useMemo(
+    () => ({
+      hasHistoryPermission,
+      isHistoryApiAvailable,
+      requestHistoryPermission,
+      revokeHistoryPermission,
+    }),
+    [
+      hasHistoryPermission,
+      isHistoryApiAvailable,
+      requestHistoryPermission,
+      revokeHistoryPermission,
+    ],
+  );
 }

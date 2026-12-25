@@ -15,6 +15,11 @@ import { type UseHistoryPermissionResult, useHistoryPermission } from './useHist
 export const INSIGHTS_DISMISSED_KEY = 'bookmarks-cards-insights-dismissed';
 export const INSIGHTS_KEPT_KEY = 'bookmarks-cards-insights-kept';
 export const INSIGHTS_DIM_KEY = 'bookmarks-cards-insights-dim-unused';
+export const INSIGHTS_REFRESH_DEBOUNCE_MS = 1000;
+
+export interface UseBookmarkInsightsOptions {
+  readonly active?: boolean;
+}
 
 const EMPTY_INSIGHTS: BookmarkInsights = {
   addCandidates: [],
@@ -78,7 +83,9 @@ export function useBookmarkInsights(
   cards: readonly BookmarkCard[],
   allBookmarkedCards?: readonly BookmarkCard[],
   sharedHistoryPermission?: UseHistoryPermissionResult,
+  options: UseBookmarkInsightsOptions = {},
 ): UseBookmarkInsightsResult {
+  const { active = true } = options;
   const platform = usePlatform();
   const internalHistoryPermission = useHistoryPermission({
     enabled: !sharedHistoryPermission,
@@ -107,30 +114,43 @@ export function useBookmarkInsights(
   });
   const [lastRemoved, setLastRemoved] = useState<RemovedBookmarkUndo | null>(null);
   const loadRequestIdRef = useRef(0);
+  const inFlightLoadRef = useRef<Promise<void> | null>(null);
 
-  const loadHistory = useCallback(async () => {
+  const shouldTrackHistory = hasHistoryPermission && (active || dimUnusedOnCards);
+
+  const loadHistory = useCallback((): Promise<void> => {
     if (!platform.history.isAvailable) {
-      return;
+      return Promise.resolve();
+    }
+
+    if (inFlightLoadRef.current) {
+      return inFlightLoadRef.current;
     }
 
     const currentRequestId = ++loadRequestIdRef.current;
     setIsAnalyzing(true);
-    try {
-      const items = await platform.history.search({
-        text: '',
-        startTime: Date.now() - HISTORY_WINDOW_DAYS * DAY_MS,
-        maxResults: 10000,
-      });
-      if (currentRequestId === loadRequestIdRef.current) {
-        setHistoryItems(items);
+    const task = (async () => {
+      try {
+        const items = await platform.history.search({
+          text: '',
+          startTime: Date.now() - HISTORY_WINDOW_DAYS * DAY_MS,
+          maxResults: 10000,
+        });
+        if (currentRequestId === loadRequestIdRef.current) {
+          setHistoryItems(items);
+        }
+      } catch (error) {
+        console.error('Failed to search browsing history:', error);
+      } finally {
+        if (currentRequestId === loadRequestIdRef.current) {
+          inFlightLoadRef.current = null;
+          setIsAnalyzing(false);
+        }
       }
-    } catch (error) {
-      console.error('Failed to search browsing history:', error);
-    } finally {
-      if (currentRequestId === loadRequestIdRef.current) {
-        setIsAnalyzing(false);
-      }
-    }
+    })();
+
+    inFlightLoadRef.current = task;
+    return task;
   }, [platform]);
 
   // Hydrate saved preferences on mount or platform swap
@@ -172,25 +192,67 @@ export function useBookmarkInsights(
     };
   }, [platform]);
 
-  // Sync history analysis with shared history permission state and live history updates
+  // Sync history analysis with shared history permission, lazy active gating, debounce, and visibility
   useEffect(() => {
     if (!hasHistoryPermission) {
       loadRequestIdRef.current += 1;
+      inFlightLoadRef.current = null;
       setHistoryItems([]);
       setLastRemoved(null);
       setIsAnalyzing(false);
       return;
     }
 
-    void loadHistory();
-    const unsubscribeHistory = platform.history.subscribeHistory(() => {
+    if (!shouldTrackHistory) {
+      return;
+    }
+
+    let isActive = true;
+    let debounceTimer: number | null = null;
+    let pendingRefresh = false;
+
+    const triggerLoad = () => {
+      if (!isActive) {
+        return;
+      }
+      if (document.visibilityState === 'hidden') {
+        pendingRefresh = true;
+        return;
+      }
+      pendingRefresh = false;
       void loadHistory();
-    });
+    };
+
+    const scheduleRefresh = () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        triggerLoad();
+      }, INSIGHTS_REFRESH_DEBOUNCE_MS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && pendingRefresh) {
+        triggerLoad();
+      }
+    };
+
+    triggerLoad();
+
+    const unsubscribeHistory = platform.history.subscribeHistory(scheduleRefresh);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      isActive = false;
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
       unsubscribeHistory();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [hasHistoryPermission, loadHistory, platform]);
+  }, [hasHistoryPermission, loadHistory, platform, shouldTrackHistory]);
 
   const refresh = useCallback(async () => {
     if (!hasHistoryPermission) {
@@ -292,21 +354,40 @@ export function useBookmarkInsights(
     platform,
   ]);
 
-  return {
-    hasHistoryPermission,
-    isHistoryApiAvailable,
-    isAnalyzing,
-    dimUnusedOnCards,
-    insights,
-    lastRemoved,
-    requestHistoryPermission,
-    revokeHistoryPermission,
-    refresh,
-    setDimUnusedOnCards,
-    addCandidate,
-    dismissCandidate,
-    removeBookmark,
-    undoLastRemove,
-    keepBookmark,
-  };
+  return useMemo(
+    () => ({
+      hasHistoryPermission,
+      isHistoryApiAvailable,
+      isAnalyzing,
+      dimUnusedOnCards,
+      insights,
+      lastRemoved,
+      requestHistoryPermission,
+      revokeHistoryPermission,
+      refresh,
+      setDimUnusedOnCards,
+      addCandidate,
+      dismissCandidate,
+      removeBookmark,
+      undoLastRemove,
+      keepBookmark,
+    }),
+    [
+      addCandidate,
+      dimUnusedOnCards,
+      dismissCandidate,
+      hasHistoryPermission,
+      insights,
+      isAnalyzing,
+      isHistoryApiAvailable,
+      keepBookmark,
+      lastRemoved,
+      refresh,
+      removeBookmark,
+      requestHistoryPermission,
+      revokeHistoryPermission,
+      setDimUnusedOnCards,
+      undoLastRemove,
+    ],
+  );
 }

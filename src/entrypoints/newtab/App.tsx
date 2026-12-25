@@ -80,7 +80,9 @@ function App({ version }: AppProps) {
   });
   const { theme, setTheme } = useTheme(activeSpace);
   const { font, setFont } = useFont();
-  const insightsState = useBookmarkInsights(bookmarkCards, allBookmarkCards, historyPermission);
+  const insightsState = useBookmarkInsights(bookmarkCards, allBookmarkCards, historyPermission, {
+    active: isInsightsOpen,
+  });
   const splitViewState = useSplitView();
   const { release, isBannerVisible, dismiss } = useWhatsNew();
   const footerRef = useRef<HTMLElement>(null);
@@ -206,6 +208,7 @@ function App({ version }: AppProps) {
               openTabsByUrl={openTabsByUrl}
               onSwitchToTab={handleSwitchToTab}
               onOpenLink={handleSearchOpenLink}
+              onPlainLinkClick={handlePlainLinkClick}
               position={settings.searchPosition}
               isOpen={isSearchOpen}
               onOpenChange={setIsSearchOpen}

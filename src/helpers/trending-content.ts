@@ -23,16 +23,32 @@ export const GET_VISITS_BATCH_SIZE = 50;
 
 const MAX_HISTORY_SEARCH_RESULTS = 5000;
 
-export interface LoadTrendingContentOptions {
-  readonly limit?: number;
+export interface TrendingHistoryEntry {
+  readonly normalizedUrl: string;
+  readonly url: string;
+  readonly title: string;
+  readonly visitCount: number;
+  readonly lastVisitTime: number;
+}
+
+export interface FetchTrendingHistoryOptions {
   readonly now?: number;
-  readonly bookmarkLookup?: BookmarkLookup;
   readonly excludedNormalizedUrls?: ReadonlySet<string>;
   readonly historyProvider?: Pick<HistoryProvider, 'search' | 'getVisits'>;
   readonly searchHistory?: (query: HistoryQuery) => Promise<readonly HistoryItemRecord[]>;
   readonly getVisits?: ((url: string) => Promise<readonly HistoryVisitRecord[]>) | undefined;
+}
+
+export interface BuildTrendingCardOptions {
+  readonly limit?: number;
+  readonly bookmarkLookup?: BookmarkLookup;
+  readonly excludedNormalizedUrls?: ReadonlySet<string>;
   readonly getFaviconUrl?: (pageUrl: string) => string;
 }
+
+export interface LoadTrendingContentOptions
+  extends FetchTrendingHistoryOptions,
+    BuildTrendingCardOptions {}
 
 interface RawHistoryCandidate {
   readonly url: string;
@@ -51,7 +67,7 @@ interface CountedHistoryCandidate {
   readonly lastVisitTime: number;
 }
 
-interface AggregatedTrendingEntry {
+interface MutableTrendingEntry {
   readonly normalizedUrl: string;
   url: string;
   title: string;
@@ -70,16 +86,16 @@ function formatVisitTooltip(visitCount: number): string {
   return `${visitCount} ${visitCount === 1 ? 'visit' : 'visits'} in the last ${TRENDING_WINDOW_DAYS} days`;
 }
 
-export async function loadTrendingContentCard(
-  options: LoadTrendingContentOptions = {},
-): Promise<BookmarkCard | null> {
+export async function fetchTrendingHistoryEntries(
+  options: FetchTrendingHistoryOptions = {},
+): Promise<TrendingHistoryEntry[]> {
   const historyProvider = options.historyProvider;
   const searchHistory =
     options.searchHistory ??
     (historyProvider ? (query: HistoryQuery) => historyProvider.search(query) : undefined);
 
   if (!searchHistory) {
-    return null;
+    return [];
   }
 
   const providerGetVisits = historyProvider?.getVisits;
@@ -92,7 +108,6 @@ export async function loadTrendingContentCard(
           ? (url: string) => providerGetVisits(url)
           : undefined;
 
-  const limit = clampTrendingLimit(options.limit);
   const now = options.now ?? Date.now();
   const cutoff = now - TRENDING_WINDOW_DAYS * DAY_MS;
 
@@ -124,7 +139,7 @@ export async function loadTrendingContentCard(
   }
 
   if (candidates.length === 0) {
-    return null;
+    return [];
   }
 
   let countedCandidates: CountedHistoryCandidate[];
@@ -190,7 +205,7 @@ export async function loadTrendingContentCard(
     }));
   }
 
-  const aggregatedByNormalized = new Map<string, AggregatedTrendingEntry>();
+  const aggregatedByNormalized = new Map<string, MutableTrendingEntry>();
 
   for (const candidate of countedCandidates) {
     if (candidate.visitCount <= 0) {
@@ -220,8 +235,23 @@ export async function loadTrendingContentCard(
     }
   }
 
-  const rankedEntries = Array.from(aggregatedByNormalized.values())
-    .filter((entry) => entry.visitCount > 0)
+  return Array.from(aggregatedByNormalized.values());
+}
+
+export function buildTrendingCardFromEntries(
+  entries: readonly TrendingHistoryEntry[],
+  options: BuildTrendingCardOptions = {},
+): BookmarkCard | null {
+  if (entries.length === 0) {
+    return null;
+  }
+
+  const limit = clampTrendingLimit(options.limit);
+
+  const rankedEntries = entries
+    .filter(
+      (entry) => entry.visitCount > 0 && !options.excludedNormalizedUrls?.has(entry.normalizedUrl),
+    )
     .map((entry) => {
       const resolved = resolveBookmarkedLink(
         entry.url,
@@ -263,6 +293,25 @@ export async function loadTrendingContentCard(
     isNested: false,
     isVirtual: true,
   };
+}
+
+export async function loadTrendingContentCard(
+  options: LoadTrendingContentOptions = {},
+): Promise<BookmarkCard | null> {
+  const entries = await fetchTrendingHistoryEntries({
+    now: options.now,
+    excludedNormalizedUrls: options.excludedNormalizedUrls,
+    historyProvider: options.historyProvider,
+    searchHistory: options.searchHistory,
+    ...('getVisits' in options ? { getVisits: options.getVisits } : {}),
+  });
+
+  return buildTrendingCardFromEntries(entries, {
+    limit: options.limit,
+    bookmarkLookup: options.bookmarkLookup,
+    excludedNormalizedUrls: options.excludedNormalizedUrls,
+    getFaviconUrl: options.getFaviconUrl,
+  });
 }
 
 export function insertTrendingCard(

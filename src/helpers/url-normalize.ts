@@ -73,7 +73,10 @@ function normalizeWorkdayUrl(hostname: string, pathname: string): string | null 
   return isImpl ? `https://impl.myworkday.com/${tenant}` : `https://myworkday.com/${tenant}`;
 }
 
-export function normalizeUrl(rawUrl: string): string | null {
+const MAX_NORMALIZE_CACHE_SIZE = 2000;
+const normalizeCache = new Map<string, string | null>();
+
+function computeNormalizedUrl(rawUrl: string): string | null {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl);
@@ -161,6 +164,22 @@ export function normalizeUrl(rawUrl: string): string | null {
       : '';
 
   return `${origin}${cleanPath}${query}`;
+}
+
+export function normalizeUrl(rawUrl: string): string | null {
+  if (normalizeCache.has(rawUrl)) {
+    return normalizeCache.get(rawUrl) ?? null;
+  }
+
+  const result = computeNormalizedUrl(rawUrl);
+  if (normalizeCache.size >= MAX_NORMALIZE_CACHE_SIZE) {
+    const oldestKey = normalizeCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      normalizeCache.delete(oldestKey);
+    }
+  }
+  normalizeCache.set(rawUrl, result);
+  return result;
 }
 
 export function isNoiseUrl(rawUrl: string): boolean {

@@ -23,6 +23,30 @@ interface RankedMatch {
   readonly originalIndex: number;
 }
 
+interface LowercasedSearchFields {
+  readonly nameLower: string;
+  readonly cardNameLower: string;
+  readonly spaceNameLower: string;
+  readonly urlLower: string;
+}
+
+const lowercasedFieldsCache = new WeakMap<SearchableBookmark, LowercasedSearchFields>();
+
+function getLowercasedFields(entry: SearchableBookmark): LowercasedSearchFields {
+  const cached = lowercasedFieldsCache.get(entry);
+  if (cached) {
+    return cached;
+  }
+  const fields: LowercasedSearchFields = {
+    nameLower: entry.name.toLowerCase(),
+    cardNameLower: entry.cardName.toLowerCase(),
+    spaceNameLower: entry.isMainSpace ? '' : entry.spaceName.toLowerCase(),
+    urlLower: entry.url.toLowerCase(),
+  };
+  lowercasedFieldsCache.set(entry, fields);
+  return fields;
+}
+
 export function buildSearchIndex(spaces: readonly BookmarkSpace[]): SearchableBookmark[] {
   const index: SearchableBookmark[] = [];
 
@@ -33,7 +57,7 @@ export function buildSearchIndex(spaces: readonly BookmarkSpace[]): SearchableBo
       }
 
       for (const item of card.items) {
-        index.push({
+        const entry: SearchableBookmark = {
           id: item.id,
           name: item.name,
           url: item.url,
@@ -43,7 +67,9 @@ export function buildSearchIndex(spaces: readonly BookmarkSpace[]): SearchableBo
           spaceId: space.id,
           spaceName: space.name,
           isMainSpace: space.isMain,
-        });
+        };
+        getLowercasedFields(entry);
+        index.push(entry);
       }
     }
   }
@@ -56,10 +82,7 @@ function getMatchRank(
   compactQuery: string,
   tokens: readonly string[],
 ): number | null {
-  const nameLower = entry.name.toLowerCase();
-  const cardNameLower = entry.cardName.toLowerCase();
-  const spaceNameLower = entry.isMainSpace ? '' : entry.spaceName.toLowerCase();
-  const urlLower = entry.url.toLowerCase();
+  const { nameLower, cardNameLower, spaceNameLower, urlLower } = getLowercasedFields(entry);
 
   let allTokensInName = true;
   let allTokensInLabels = true;

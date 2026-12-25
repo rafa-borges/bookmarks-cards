@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AddCandidate } from '../helpers/bookmark-insights.ts';
+import { getSafeHref } from '../helpers/link-click.ts';
 import { formatRelativeTime } from '../helpers/url-normalize.ts';
 import type { UseBookmarkInsightsResult } from '../hooks/useBookmarkInsights.ts';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
@@ -274,7 +275,7 @@ export function InsightsModal({
                                 )}
                                 <div className="min-w-0 flex-1">
                                   <a
-                                    href={candidate.url}
+                                    href={getSafeHref(candidate.url)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="block truncate font-body text-[12px] font-medium text-card-text no-underline hover:underline"
@@ -350,7 +351,7 @@ export function InsightsModal({
                               )}
                               <div className="min-w-0 flex-1">
                                 <a
-                                  href={candidate.url}
+                                  href={getSafeHref(candidate.url)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="block truncate font-body text-[12px] font-medium text-card-text no-underline hover:underline"

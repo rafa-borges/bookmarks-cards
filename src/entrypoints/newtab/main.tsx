@@ -2,6 +2,7 @@ import '../../styles/theme.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ErrorBoundary } from '../../components/ErrorBoundary.tsx';
 import { initFontSync } from '../../hooks/useFont.ts';
 import { initThemeSync } from '../../hooks/useTheme.ts';
 import { createChromePlatform } from '../../platform/chrome/chrome-platform.ts';
@@ -22,8 +23,10 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <PlatformProvider platform={platform}>
-      <App version={version} />
-    </PlatformProvider>
+    <ErrorBoundary>
+      <PlatformProvider platform={platform}>
+        <App version={version} />
+      </PlatformProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );
