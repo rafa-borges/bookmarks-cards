@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { usePlatform } from '../platform/PlatformContext.tsx';
-import type { StorageAreaName, StorageChangeMap, StorageProvider } from '../platform/types.ts';
+import { useCallback, useEffect, useMemo } from 'react';
+import type { StorageProvider } from '../platform/types.ts';
 import {
   applyFontToDocument,
   DEFAULT_FONT_ID,
@@ -8,20 +7,22 @@ import {
   type FontId,
   isFontId,
 } from '../themes/fonts.ts';
+import { readFastCacheValue, useSyncedStorage } from './useSyncedStorage.ts';
 
-function readFastFont(storage?: Pick<StorageProvider, 'readFastCache'>): FontId {
-  try {
-    const stored = storage
-      ? storage.readFastCache(FONT_STORAGE_KEY)
-      : window.localStorage.getItem(FONT_STORAGE_KEY);
-    return isFontId(stored) ? stored : DEFAULT_FONT_ID;
-  } catch {
-    return DEFAULT_FONT_ID;
-  }
+function parseFont(raw: string | null): FontId {
+  return isFontId(raw) ? raw : DEFAULT_FONT_ID;
 }
 
 export function initFontSync(storage?: Pick<StorageProvider, 'readFastCache'>): FontId {
-  const initialFont = readFastFont(storage);
+  const initialFont = storage
+    ? readFastCacheValue(storage, FONT_STORAGE_KEY, parseFont)
+    : (() => {
+        try {
+          return parseFont(window.localStorage.getItem(FONT_STORAGE_KEY));
+        } catch {
+          return DEFAULT_FONT_ID;
+        }
+      })();
   applyFontToDocument(initialFont);
   return initialFont;
 }
@@ -32,74 +33,27 @@ interface UseFontResult {
 }
 
 export function useFont(): UseFontResult {
-  const { storage } = usePlatform();
-  const [font, setFontState] = useState<FontId>(() => initFontSync(storage));
+  const { value: font, setValue } = useSyncedStorage<FontId>({
+    key: FONT_STORAGE_KEY,
+    area: 'sync',
+    parseFastCache: parseFont,
+    serializeFastCache: (nextFont) => nextFont,
+    parseStorageValue: (raw) => (isFontId(raw) ? { valid: true, value: raw } : { valid: false }),
+    onExternalChange: applyFontToDocument,
+    errorLabel: 'font',
+  });
 
-  const applyAndStore = useCallback(
-    (nextFont: FontId) => {
-      setFontState(nextFont);
-      applyFontToDocument(nextFont);
-      storage.writeFastCache(FONT_STORAGE_KEY, nextFont);
-    },
-    [storage],
-  );
+  useEffect(() => {
+    applyFontToDocument(font);
+  }, [font]);
 
   const setFont = useCallback(
     (nextFont: FontId) => {
-      applyAndStore(nextFont);
-
-      void storage.set('sync', { [FONT_STORAGE_KEY]: nextFont }).catch((error) => {
-        console.error('Failed to persist font to storage:', error);
-      });
+      applyFontToDocument(nextFont);
+      setValue(nextFont);
     },
-    [applyAndStore, storage],
+    [setValue],
   );
 
-  useEffect(() => {
-    let isActive = true;
-
-    const cachedFont = initFontSync(storage);
-    setFontState(cachedFont);
-
-    void storage
-      .get('sync', FONT_STORAGE_KEY)
-      .then((result) => {
-        if (!isActive) {
-          return;
-        }
-        const syncedFont = result?.[FONT_STORAGE_KEY];
-        if (isFontId(syncedFont)) {
-          applyAndStore(syncedFont);
-        }
-      })
-      .catch((error) => {
-        console.error('Failed to read font from storage:', error);
-      });
-
-    const unsubscribeStorage = storage.subscribe(
-      (changes: StorageChangeMap, areaName: StorageAreaName) => {
-        if (areaName !== 'sync') {
-          return;
-        }
-        const nextValue = changes[FONT_STORAGE_KEY]?.newValue;
-        if (isFontId(nextValue)) {
-          applyAndStore(nextValue);
-        }
-      },
-    );
-
-    const unsubscribeFastCache = storage.subscribeFastCache((key, newValue) => {
-      if (key === FONT_STORAGE_KEY && isFontId(newValue)) {
-        applyAndStore(newValue);
-      }
-    });
-
-    return () => {
-      isActive = false;
-      unsubscribeStorage();
-      unsubscribeFastCache();
-    };
-  }, [applyAndStore, storage]);
-
-  return { font, setFont };
+  return useMemo(() => ({ font, setFont }), [font, setFont]);
 }

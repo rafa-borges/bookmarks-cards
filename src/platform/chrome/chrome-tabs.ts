@@ -7,10 +7,7 @@ import type {
   Unsubscribe,
 } from '../types.ts';
 
-interface ChromeEventLike {
-  addListener: (listener: () => void) => void;
-  removeListener: (listener: () => void) => void;
-}
+import { subscribeChromeEvents } from './chrome-events.ts';
 
 export function createChromeTabsProvider(
   getBrowser: () => typeof chrome | undefined,
@@ -53,23 +50,15 @@ export function createChromeTabsProvider(
 
     subscribe(listener: () => void): Unsubscribe {
       const browser = getBrowser();
-      const candidateEvents: Array<ChromeEventLike | undefined> = [
-        browser?.tabs?.onCreated,
-        browser?.tabs?.onUpdated,
-        browser?.tabs?.onRemoved,
-        browser?.tabs?.onReplaced,
-      ];
-      const events = candidateEvents.filter((event): event is ChromeEventLike =>
-        Boolean(event?.addListener),
+      return subscribeChromeEvents(
+        [
+          browser?.tabs?.onCreated,
+          browser?.tabs?.onUpdated,
+          browser?.tabs?.onRemoved,
+          browser?.tabs?.onReplaced,
+        ],
+        listener,
       );
-      for (const event of events) {
-        event.addListener(listener);
-      }
-      return () => {
-        for (const event of events) {
-          event.removeListener(listener);
-        }
-      };
     },
 
     async openLink(url: string, options?: OpenLinkOptions): Promise<void> {

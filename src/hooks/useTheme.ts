@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePlatform } from '../platform/PlatformContext.tsx';
 import type { StorageAreaName, StorageChangeMap, StorageProvider } from '../platform/types.ts';
 import {
@@ -54,7 +54,6 @@ interface UseThemeResult {
   defaultTheme: ThemeId;
   isSpaceOverride: boolean;
   setTheme: (themeId: ThemeId) => void;
-  resetSpaceTheme: () => void;
 }
 
 export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
@@ -62,7 +61,12 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
   const [defaultTheme, setDefaultTheme] = useState<ThemeId>(() => readFastTheme(storage));
   const [spaceThemes, setSpaceThemes] = useState<SpaceThemeMap>(() => readFastSpaceThemes(storage));
   const spaceThemesRef = useRef<SpaceThemeMap>(spaceThemes);
-  spaceThemesRef.current = spaceThemes;
+  const defaultMutationVersionRef = useRef(0);
+  const spaceMutationVersionRef = useRef(0);
+
+  useLayoutEffect(() => {
+    spaceThemesRef.current = spaceThemes;
+  }, [spaceThemes]);
 
   const isSecondarySpace = Boolean(activeSpace && !activeSpace.isMain);
   const activeSpaceKey = isSecondarySpace && activeSpace ? getSpaceThemeKey(activeSpace.name) : '';
@@ -106,6 +110,7 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
   const setTheme = useCallback(
     (nextTheme: ThemeId) => {
       if (activeSpaceKey) {
+        spaceMutationVersionRef.current += 1;
         const nextSpaceThemes: Record<string, ThemeId> = {
           ...spaceThemesRef.current,
           [activeSpaceKey]: nextTheme,
@@ -115,6 +120,7 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
         return;
       }
 
+      defaultMutationVersionRef.current += 1;
       applyAndStoreDefault(nextTheme);
       void storage.set('sync', { [THEME_STORAGE_KEY]: nextTheme }).catch((error) => {
         console.error('Failed to persist theme to storage:', error);
@@ -129,19 +135,10 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
     ],
   );
 
-  const resetSpaceTheme = useCallback(() => {
-    if (!activeSpaceKey || !Object.hasOwn(spaceThemesRef.current, activeSpaceKey)) {
-      return;
-    }
-
-    const nextSpaceThemes: Record<string, ThemeId> = { ...spaceThemesRef.current };
-    delete nextSpaceThemes[activeSpaceKey];
-    applyAndStoreSpaceThemes(nextSpaceThemes);
-    persistSpaceThemesToSync(nextSpaceThemes);
-  }, [activeSpaceKey, applyAndStoreSpaceThemes, persistSpaceThemesToSync]);
-
   useEffect(() => {
     let isActive = true;
+    const defaultVersionAtStart = defaultMutationVersionRef.current;
+    const spaceVersionAtStart = spaceMutationVersionRef.current;
 
     setDefaultTheme(readFastTheme(storage));
     const initialSpaces = readFastSpaceThemes(storage);
@@ -154,13 +151,17 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
         if (!isActive || !result) {
           return;
         }
-        const syncedTheme = result[THEME_STORAGE_KEY];
-        if (isThemeId(syncedTheme)) {
-          applyAndStoreDefault(syncedTheme);
+        if (defaultMutationVersionRef.current === defaultVersionAtStart) {
+          const syncedTheme = result[THEME_STORAGE_KEY];
+          if (isThemeId(syncedTheme)) {
+            applyAndStoreDefault(syncedTheme);
+          }
         }
-        const syncedSpaceThemes = result[SPACE_THEMES_STORAGE_KEY];
-        if (isPlainRecord(syncedSpaceThemes)) {
-          applyAndStoreSpaceThemes(sanitizeSpaceThemes(syncedSpaceThemes));
+        if (spaceMutationVersionRef.current === spaceVersionAtStart) {
+          const syncedSpaceThemes = result[SPACE_THEMES_STORAGE_KEY];
+          if (isPlainRecord(syncedSpaceThemes)) {
+            applyAndStoreSpaceThemes(sanitizeSpaceThemes(syncedSpaceThemes));
+          }
         }
       })
       .catch((error) => {
@@ -174,13 +175,16 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
         }
         const nextTheme = changes[THEME_STORAGE_KEY]?.newValue;
         if (isThemeId(nextTheme)) {
+          defaultMutationVersionRef.current += 1;
           applyAndStoreDefault(nextTheme);
         }
         if (Object.hasOwn(changes, SPACE_THEMES_STORAGE_KEY)) {
           const nextRawSpaceThemes = changes[SPACE_THEMES_STORAGE_KEY]?.newValue;
           if (nextRawSpaceThemes === undefined) {
+            spaceMutationVersionRef.current += 1;
             applyAndStoreSpaceThemes({});
           } else if (isPlainRecord(nextRawSpaceThemes)) {
+            spaceMutationVersionRef.current += 1;
             applyAndStoreSpaceThemes(sanitizeSpaceThemes(nextRawSpaceThemes));
           }
         }
@@ -189,11 +193,13 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
 
     const unsubscribeFastCache = storage.subscribeFastCache((key, newValue) => {
       if (key === THEME_STORAGE_KEY && isThemeId(newValue)) {
+        defaultMutationVersionRef.current += 1;
         setDefaultTheme(newValue);
         return;
       }
       if (key === SPACE_THEMES_STORAGE_KEY) {
         if (newValue === null) {
+          spaceMutationVersionRef.current += 1;
           spaceThemesRef.current = {};
           setSpaceThemes({});
           return;
@@ -201,6 +207,7 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
         try {
           const parsed: unknown = JSON.parse(newValue);
           if (isPlainRecord(parsed)) {
+            spaceMutationVersionRef.current += 1;
             const nextSpaceThemes = sanitizeSpaceThemes(parsed);
             spaceThemesRef.current = nextSpaceThemes;
             setSpaceThemes(nextSpaceThemes);
@@ -218,5 +225,8 @@ export function useTheme(activeSpace?: ActiveThemeSpace): UseThemeResult {
     };
   }, [applyAndStoreDefault, applyAndStoreSpaceThemes, storage]);
 
-  return { theme, defaultTheme, isSpaceOverride, setTheme, resetSpaceTheme };
+  return useMemo(
+    () => ({ theme, defaultTheme, isSpaceOverride, setTheme }),
+    [defaultTheme, isSpaceOverride, setTheme, theme],
+  );
 }

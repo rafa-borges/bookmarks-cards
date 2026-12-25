@@ -6,14 +6,11 @@ import type {
   Unsubscribe,
 } from '../types.ts';
 
+import { type ChromeEventLike, subscribeChromeEvents } from './chrome-events.ts';
+
 const HISTORY_PERMISSIONS_REQUEST: chrome.permissions.Permissions = {
   permissions: ['history'],
 };
-
-interface ChromeEventLike {
-  addListener: (listener: () => void) => void;
-  removeListener: (listener: () => void) => void;
-}
 
 export function createChromeHistoryProvider(
   getBrowser: () => typeof chrome | undefined,
@@ -116,21 +113,13 @@ export function createChromeHistoryProvider(
 
     subscribeHistory(listener: () => void): Unsubscribe {
       const browser = getBrowser();
-      const candidateEvents: Array<ChromeEventLike | undefined> = [
-        browser?.history?.onVisited as ChromeEventLike | undefined,
-        browser?.history?.onVisitRemoved as ChromeEventLike | undefined,
-      ];
-      const events = candidateEvents.filter((event): event is ChromeEventLike =>
-        Boolean(event?.addListener),
+      return subscribeChromeEvents(
+        [
+          browser?.history?.onVisited as ChromeEventLike | undefined,
+          browser?.history?.onVisitRemoved as ChromeEventLike | undefined,
+        ],
+        listener,
       );
-      for (const event of events) {
-        event.addListener(listener);
-      }
-      return () => {
-        for (const event of events) {
-          event.removeListener(listener);
-        }
-      };
     },
   };
 }

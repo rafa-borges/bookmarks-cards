@@ -93,7 +93,7 @@ describe('useTheme', () => {
     expect(document.documentElement.dataset.theme).toBe('glovo');
   });
 
-  it('supports per-space overrides, inheritance from Main, live switching, and resetting to default', () => {
+  it('supports per-space overrides, inheritance from Main, and live switching', () => {
     const { platform } = createTestPlatform();
     const setSpy = vi.spyOn(platform.storage, 'set');
 
@@ -152,19 +152,6 @@ describe('useTheme', () => {
     expect(result.current.theme).toBe('nord');
     expect(result.current.isSpaceOverride).toBe(true);
     expect(document.documentElement.dataset.theme).toBe('nord');
-
-    act(() => {
-      result.current.resetSpaceTheme();
-    });
-    expect(result.current.theme).toBe('orchid');
-    expect(result.current.isSpaceOverride).toBe(false);
-    expect(document.documentElement.dataset.theme).toBe('orchid');
-    expect(JSON.parse(platform.storage.readFastCache(SPACE_THEMES_STORAGE_KEY) ?? '{}')).toEqual(
-      {},
-    );
-    expect(setSpy).toHaveBeenLastCalledWith('sync', {
-      [SPACE_THEMES_STORAGE_KEY]: {},
-    });
   });
 
   it('hydrates space overrides from sync storage and syncs cross-tab changes', async () => {
@@ -241,5 +228,44 @@ describe('useTheme', () => {
     });
     expect(result.current.theme).toBe('graphite');
     expect(result.current.isSpaceOverride).toBe(false);
+  });
+
+  it('ignores stale initial sync hydration after a local theme update', async () => {
+    let resolveGet!: (result: Record<string, unknown>) => void;
+    const base = createTestPlatform();
+    const platform = {
+      ...base.platform,
+      storage: {
+        ...base.platform.storage,
+        get: vi.fn(
+          () =>
+            new Promise<Record<string, unknown>>((resolve) => {
+              resolveGet = resolve;
+            }),
+        ),
+      },
+    };
+
+    const { result } = renderHook(() => useTheme(WORK_SPACE), {
+      wrapper: createPlatformWrapper(platform),
+    });
+
+    act(() => {
+      result.current.setTheme('sunset');
+    });
+    expect(result.current.theme).toBe('sunset');
+
+    await act(async () => {
+      resolveGet({
+        [THEME_STORAGE_KEY]: 'graphite',
+        [SPACE_THEMES_STORAGE_KEY]: { work: 'paper' },
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Work space override stays 'sunset', while un-mutated defaultTheme still hydrates to 'graphite'
+    expect(result.current.theme).toBe('sunset');
+    expect(result.current.defaultTheme).toBe('graphite');
   });
 });

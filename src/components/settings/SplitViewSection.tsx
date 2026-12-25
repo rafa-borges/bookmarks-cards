@@ -4,7 +4,7 @@ import {
   buildBookmarkLookup,
   resolveBookmarkedLink,
 } from '../../helpers/bookmark-match.ts';
-import { formatShortTabLabel, SPLIT_VIEW_THRESHOLD_PX } from '../../helpers/split-view.ts';
+import { formatShortTabLabel, SPLIT_VIEW_THRESHOLD_PX } from '../../helpers/split-view-shared.ts';
 import type { UseSplitViewResult } from '../../hooks/useSplitView.ts';
 import type { BookmarkCard } from '../../types/BookmarkCards.ts';
 

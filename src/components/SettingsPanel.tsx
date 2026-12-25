@@ -1,5 +1,6 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import type { SearchIconPosition } from '../helpers/extension-settings.ts';
+import { useDismissibleLayer } from '../hooks/useDismissibleLayer.ts';
 import { FONTS, type FontId } from '../themes/fonts.ts';
 import { THEMES, type ThemeId } from '../themes/themes.ts';
 import { AppearanceSection, ThemeSwatches } from './settings/AppearanceSection.tsx';
@@ -69,6 +70,8 @@ export function SettingsPanel({
   );
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const dismissRefs = useMemo(() => [containerRef], []);
+  const handleDismiss = useCallback(() => setIsOpen(false), [setIsOpen]);
 
   const activeTheme = THEMES.find((t) => t.id === currentTheme) ?? THEMES[0];
   const activeFont = FONTS.find((f) => f.id === currentFont) ?? FONTS[0];
@@ -99,31 +102,11 @@ export function SettingsPanel({
   const activeSection =
     resolvedSections.find((section) => section.id === requestedSectionId) ?? appearanceSection;
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsOpen(false);
-      }
-    };
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', handlePointerDown);
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('mousedown', handlePointerDown);
-    };
-  }, [isOpen, setIsOpen]);
+  useDismissibleLayer({
+    isOpen,
+    onDismiss: handleDismiss,
+    refs: dismissRefs,
+  });
 
   return (
     <div ref={containerRef} className="relative inline-flex items-center">

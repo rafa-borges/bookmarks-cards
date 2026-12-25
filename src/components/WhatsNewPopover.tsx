@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { WhatsNewAction, WhatsNewRelease } from '../data/whats-new.ts';
+import { useDismissibleLayer } from '../hooks/useDismissibleLayer.ts';
 
 interface WhatsNewPopoverProps {
   versionLabel: string;
@@ -16,32 +17,14 @@ export function WhatsNewPopover({
 }: WhatsNewPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const dismissRefs = useMemo(() => [containerRef], []);
+  const handleDismiss = useCallback(() => setIsOpen(false), []);
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsOpen(false);
-      }
-    };
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', handlePointerDown);
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('mousedown', handlePointerDown);
-    };
-  }, [isOpen]);
+  useDismissibleLayer({
+    isOpen,
+    onDismiss: handleDismiss,
+    refs: dismissRefs,
+  });
 
   const latestRelease = releases[0];
   if (!latestRelease) {
