@@ -201,10 +201,19 @@ describe('BookmarksCards', () => {
     onSwitchToTab.mockClear();
 
     // Cmd+click (metaKey) and Ctrl+click let the browser open a new tab normally
-    const cmdClick = fireEvent.click(keyLink, { button: 0, metaKey: true });
-    expect(cmdClick).toBe(true);
-    const ctrlClick = fireEvent.click(standardLink, { button: 0, ctrlKey: true });
-    expect(ctrlClick).toBe(true);
+    const seenDefaultPrevented: boolean[] = [];
+    const suppressJsdomNav = (event: MouseEvent) => {
+      seenDefaultPrevented.push(event.defaultPrevented);
+      event.preventDefault();
+    };
+    document.addEventListener('click', suppressJsdomNav);
+    try {
+      fireEvent.click(keyLink, { button: 0, metaKey: true });
+      fireEvent.click(standardLink, { button: 0, ctrlKey: true });
+    } finally {
+      document.removeEventListener('click', suppressJsdomNav);
+    }
+    expect(seenDefaultPrevented).toEqual([false, false]);
     expect(onSwitchToTab).not.toHaveBeenCalled();
   });
 

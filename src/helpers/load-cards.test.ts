@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestPlatform } from '../test/test-platform.tsx';
 import { loadBookmarkCards, loadBookmarkSpaces } from './load-cards.ts';

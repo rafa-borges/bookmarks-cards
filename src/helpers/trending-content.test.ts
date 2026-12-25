@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BookmarkCard, BookmarkSpace } from '../types/BookmarkCards.ts';
 import { DAY_MS } from './bookmark-insights.ts';

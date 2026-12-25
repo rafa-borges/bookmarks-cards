@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { BookmarkCard } from '../types/BookmarkCards.ts';
 import {

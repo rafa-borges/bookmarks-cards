@@ -89,7 +89,7 @@ describe('BookmarkSearch', () => {
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('dialog', { name: 'Search bookmarks' })).toBeVisible();
-    const input = screen.getByRole('searchbox', { name: 'Search bookmarks' });
+    const input = screen.getByRole('combobox', { name: 'Search bookmarks' });
     expect(input).toHaveFocus();
     expect(screen.getByText(/type to search bookmarks across all spaces/i)).toBeVisible();
   });
@@ -174,7 +174,7 @@ describe('BookmarkSearch', () => {
 
     // Close via close button
     fireEvent.click(trigger);
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'roadmap' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'roadmap' } });
     expect(screen.getAllByRole('link', { name: /Roadmap/ })).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
@@ -182,23 +182,23 @@ describe('BookmarkSearch', () => {
 
     // Reopen -> query is cleared
     fireEvent.click(trigger);
-    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.getByRole('combobox')).toHaveValue('');
 
     // Close via outside click
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'gmail' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'gmail' } });
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Outside' }));
     expect(screen.queryByRole('dialog', { name: 'Search bookmarks' })).not.toBeInTheDocument();
 
     // Reopen -> query is cleared again
     fireEvent.click(trigger);
-    expect(screen.getByRole('searchbox')).toHaveValue('');
+    expect(screen.getByRole('combobox')).toHaveValue('');
   });
 
   it('renders favicon, name, card group, and secondary-only Space badge (never showing Main)', () => {
     render(<BookmarkSearch spaces={fixtureSpaces} />);
 
     fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
-    const input = screen.getByRole('searchbox');
+    const input = screen.getByRole('combobox');
 
     // Search for "roadmap" -> matches Main ("Roadmap" in Daily Work) and Archive ("Old Roadmap" in 2025 Projects), excludes virtual "Ghost Roadmap"
     fireEvent.change(input, { target: { value: 'roadmap' } });
@@ -254,7 +254,7 @@ describe('BookmarkSearch', () => {
     render(<BookmarkSearch spaces={largeSpaces} />);
 
     fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
-    const input = screen.getByRole('searchbox');
+    const input = screen.getByRole('combobox');
 
     fireEvent.change(input, { target: { value: 'zzznomatch' } });
     expect(screen.getByText(/no bookmarks match/i)).toBeVisible();
@@ -284,7 +284,7 @@ describe('BookmarkSearch', () => {
     const trigger = screen.getByRole('button', { name: /search bookmarks/i });
     fireEvent.click(trigger);
 
-    const input = screen.getByRole('searchbox');
+    const input = screen.getByRole('combobox');
     fireEvent.change(input, { target: { value: 'roadmap' } });
 
     const links = screen.getAllByRole('link');
@@ -327,7 +327,7 @@ describe('BookmarkSearch', () => {
 
     // Reopen, search, press Cmd+Enter -> opens in new tab
     fireEvent.click(trigger);
-    const input2 = screen.getByRole('searchbox');
+    const input2 = screen.getByRole('combobox');
     fireEvent.change(input2, { target: { value: 'roadmap' } });
     fireEvent.keyDown(input2, { key: 'Enter', metaKey: true });
     expect(onOpenLink).toHaveBeenCalledWith('https://roadmap.example.com', {
@@ -337,7 +337,7 @@ describe('BookmarkSearch', () => {
 
     // Reopen, search, press plain Enter on non-open tab -> opens in current tab
     fireEvent.click(trigger);
-    const input3 = screen.getByRole('searchbox');
+    const input3 = screen.getByRole('combobox');
     fireEvent.change(input3, { target: { value: 'roadmap' } });
     fireEvent.keyDown(input3, { key: 'Enter' });
     expect(onOpenLink).toHaveBeenCalledWith('https://roadmap.example.com', {
@@ -350,7 +350,7 @@ describe('BookmarkSearch', () => {
     render(<BookmarkSearch spaces={fixtureSpaces} />);
 
     fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'roadmap' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'roadmap' } });
 
     const links = screen.getAllByRole('link');
     expect(links).toHaveLength(2);
@@ -383,7 +383,7 @@ describe('BookmarkSearch', () => {
     render(<BookmarkSearch spaces={fixtureSpaces} />);
 
     fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
-    const input = screen.getByRole('searchbox');
+    const input = screen.getByRole('combobox');
     fireEvent.change(input, { target: { value: 'roadmap' } });
 
     const links = screen.getAllByRole('link');
@@ -425,14 +425,24 @@ describe('BookmarkSearch', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'roadmap' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'roadmap' } });
 
     const roadmapLink = screen.getAllByRole('link')[0];
     expect(roadmapLink).toBeDefined();
 
     // Cmd+click does NOT switch tab (lets browser open a new tab natively)
-    const cmdClick = fireEvent.click(roadmapLink as HTMLElement, { button: 0, metaKey: true });
-    expect(cmdClick).toBe(true);
+    let cmdDefaultPrevented = true;
+    const suppressJsdomNav = (event: MouseEvent) => {
+      cmdDefaultPrevented = event.defaultPrevented;
+      event.preventDefault();
+    };
+    document.addEventListener('click', suppressJsdomNav);
+    try {
+      fireEvent.click(roadmapLink as HTMLElement, { button: 0, metaKey: true });
+    } finally {
+      document.removeEventListener('click', suppressJsdomNav);
+    }
+    expect(cmdDefaultPrevented).toBe(false);
     expect(onSwitchToTab).not.toHaveBeenCalled();
 
     // Plain click switches to open tab and closes search
@@ -452,13 +462,31 @@ describe('BookmarkSearch', () => {
     render(<BookmarkSearch spaces={fixtureSpaces} onPlainLinkClick={onPlainLinkClick} />);
 
     fireEvent.click(screen.getByRole('button', { name: /search bookmarks/i }));
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'roadmap' } });
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'roadmap' } });
+
+    expect(input).toHaveAttribute('aria-controls', 'bookmark-search-listbox');
+    expect(input).toHaveAttribute('aria-activedescendant', 'bookmark-search-option-0');
+    expect(screen.getByRole('listbox', { name: 'Search results' })).toBeInTheDocument();
+    const options = screen.getAllByRole('option');
+    expect(options[0]).toHaveAttribute('aria-selected', 'true');
+    expect(options[1]).toHaveAttribute('aria-selected', 'false');
 
     const roadmapLink = screen.getAllByRole('link')[0] as HTMLElement;
 
     // Cmd+click preserves native new-tab behavior
-    const cmdClick = fireEvent.click(roadmapLink, { button: 0, metaKey: true });
-    expect(cmdClick).toBe(true);
+    let cmdDefaultPrevented = true;
+    const suppressJsdomNav = (event: MouseEvent) => {
+      cmdDefaultPrevented = event.defaultPrevented;
+      event.preventDefault();
+    };
+    document.addEventListener('click', suppressJsdomNav);
+    try {
+      fireEvent.click(roadmapLink, { button: 0, metaKey: true });
+    } finally {
+      document.removeEventListener('click', suppressJsdomNav);
+    }
+    expect(cmdDefaultPrevented).toBe(false);
     expect(onPlainLinkClick).not.toHaveBeenCalled();
 
     // Plain click delegates to onPlainLinkClick, prevents navigation, and closes search
