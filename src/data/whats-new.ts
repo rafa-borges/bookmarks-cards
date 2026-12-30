@@ -18,13 +18,16 @@ export interface WhatsNewRelease {
   readonly summary: string;
   readonly highlights: readonly string[];
   readonly action?: WhatsNewAction;
+  /** Set to true on the newest release to display the one-time top announcement banner. */
+  readonly showBanner?: boolean;
 }
 
 export const WHATS_NEW_STORAGE_KEY = 'bookmarks-cards-last-seen-version';
 
 /**
- * Curated recent notable releases (newest first). The first entry drives the
- * one-time top announcement bar; all entries appear in the footer popover.
+ * Curated recent notable releases (newest first). All entries appear in the
+ * footer version popover; set `showBanner: true` on the newest entry when a
+ * release should also be announced in the one-time top banner.
  */
 export const RECENT_WHATS_NEW: readonly WhatsNewRelease[] = [
   {
@@ -58,4 +61,6 @@ export const RECENT_WHATS_NEW: readonly WhatsNewRelease[] = [
   },
 ];
 
-export const LATEST_WHATS_NEW: WhatsNewRelease | null = RECENT_WHATS_NEW[0] ?? null;
+export const LATEST_WHATS_NEW: WhatsNewRelease | null = RECENT_WHATS_NEW[0]?.showBanner
+  ? RECENT_WHATS_NEW[0]
+  : null;

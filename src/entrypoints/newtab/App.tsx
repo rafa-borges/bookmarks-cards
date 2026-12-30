@@ -15,7 +15,12 @@ import {
 } from '../../components/settings/SplitViewSection.tsx';
 import { WhatsNewBar } from '../../components/WhatsNewBar.tsx';
 import { WhatsNewPopover } from '../../components/WhatsNewPopover.tsx';
-import { RECENT_WHATS_NEW, type WhatsNewAction } from '../../data/whats-new.ts';
+import {
+  LATEST_WHATS_NEW,
+  RECENT_WHATS_NEW,
+  type WhatsNewAction,
+  type WhatsNewRelease,
+} from '../../data/whats-new.ts';
 import { buildBookmarkLookup, buildNormalizedUrlSet } from '../../helpers/bookmark-match.ts';
 import { cardClicked } from '../../helpers/card-handlers.ts';
 import { type OpenTabTarget, switchToOpenTab } from '../../helpers/open-tabs.ts';
@@ -37,9 +42,10 @@ import type { BookmarkCard } from '../../types/BookmarkCards.ts';
 
 interface AppProps {
   version: string;
+  bannerRelease?: WhatsNewRelease | null;
 }
 
-function App({ version }: AppProps) {
+function App({ version, bannerRelease = LATEST_WHATS_NEW }: AppProps) {
   const platform = usePlatform();
   const { settings, updateRecentlyClosed, updateTrendingContent, updateSearchPosition } =
     useExtensionSettings();
@@ -84,7 +90,7 @@ function App({ version }: AppProps) {
     active: isInsightsOpen,
   });
   const splitViewState = useSplitView();
-  const { release, isBannerVisible, dismiss } = useWhatsNew();
+  const { release, isBannerVisible, dismiss } = useWhatsNew(bannerRelease);
   const footerRef = useRef<HTMLElement>(null);
   const helpPage =
     'https://github.com/rafa-borges/bookmarks-cards/blob/master/docs/getting-started.md';

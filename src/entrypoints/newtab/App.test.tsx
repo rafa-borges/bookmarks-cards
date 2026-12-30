@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LATEST_WHATS_NEW, WHATS_NEW_STORAGE_KEY } from '../../data/whats-new.ts';
+import { RECENT_WHATS_NEW, WHATS_NEW_STORAGE_KEY } from '../../data/whats-new.ts';
 import { EXTENSION_SETTINGS_STORAGE_KEY } from '../../helpers/extension-settings.ts';
 import type { BookmarkNode } from '../../platform/types.ts';
 import { createTestPlatform, renderWithPlatform } from '../../test/test-platform.tsx';
@@ -52,9 +52,26 @@ describe('App integration', () => {
     vi.restoreAllMocks();
   });
 
-  it('dismisses the top bar when clicking the announcement action and opens Settings', () => {
+  it('hides the top announcement bar by default while keeping the footer version panel available', () => {
     const { platform } = createTestPlatform({ scenario: 'fresh' });
     renderWithPlatform(<App version="26.12.2" />, platform);
+
+    expect(
+      screen.queryByRole('complementary', { name: /what's new in version/i }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /what's new \(26\.12\.2/i }));
+    expect(screen.getByRole('dialog', { name: /what's new in version/i })).toBeVisible();
+    expect(screen.getByText('v26.12.1')).toBeVisible();
+    expect(screen.getByText('v26.12.0')).toBeVisible();
+  });
+
+  it('dismisses the top bar when a banner release is active, clicking the announcement action opens Settings', () => {
+    const { platform } = createTestPlatform({ scenario: 'fresh' });
+    const activeBannerRelease = RECENT_WHATS_NEW[0];
+    expect(activeBannerRelease).toBeDefined();
+
+    renderWithPlatform(<App version="26.12.2" bannerRelease={activeBannerRelease} />, platform);
 
     expect(
       screen.getByRole('complementary', { name: /what's new in version 26\.12\.1/i }),
@@ -66,7 +83,9 @@ describe('App integration', () => {
     expect(
       screen.queryByRole('complementary', { name: /what's new in version/i }),
     ).not.toBeInTheDocument();
-    expect(platform.storage.readFastCache(WHATS_NEW_STORAGE_KEY)).toBe(LATEST_WHATS_NEW?.version);
+    expect(platform.storage.readFastCache(WHATS_NEW_STORAGE_KEY)).toBe(
+      activeBannerRelease?.version,
+    );
     expect(screen.getByRole('dialog', { name: 'Extension settings' })).toBeVisible();
   });
 
