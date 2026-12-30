@@ -23,7 +23,7 @@
 
 - **Bookmark Insights URL canonicalization:** Keep date/view-routed web apps (e.g., Google Calendar, Gmail, Drive, Docs, Figma) canonicalized in `src/helpers/url-normalize.ts` so sub-views don't duplicate existing bookmarks as suggestions or trigger false "unused" flags.
 - **Versioning (`YY.M.N`):** Use date-based versions in `package.json`: 2-digit year, non-zero-padded month (`1`–`12`, required by Chrome MV3 manifests), and a 0-based incremental counter within the month (e.g., `26.12.0`, `26.12.1`, `27.1.0`).
-- **Release notes (`What's New`):** Keep `RECENT_WHATS_NEW` in `src/data/whats-new.ts` concise (short, scannable bullets) and retain closely-spaced recent releases in the footer popover while the top bar announces the latest version matching `package.json`.
+- **Release notes (`What's New`):** Keep `RECENT_WHATS_NEW` in `src/data/whats-new.ts` concise (short, scannable bullets) and retain closely-spaced recent releases in the footer popover; set `showBanner: true` on the newest entry only when a release should be announced in the top bar (remove it once the announcement is no longer needed).
 
 ## Verification Before Finishing Changes
 

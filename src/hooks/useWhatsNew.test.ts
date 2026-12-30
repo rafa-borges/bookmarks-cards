@@ -146,4 +146,15 @@ describe('useWhatsNew', () => {
     expect(result.current.isBannerVisible).toBe(false);
     expect(result.current.release).toBeNull();
   });
+
+  it('hides banner by default when no release currently enables showBanner', () => {
+    const { platform } = createTestPlatform({ scenario: 'fresh' });
+
+    const { result } = renderHook(() => useWhatsNew(), {
+      wrapper: createPlatformWrapper(platform),
+    });
+
+    expect(result.current.isBannerVisible).toBe(false);
+    expect(result.current.release).toBeNull();
+  });
 });

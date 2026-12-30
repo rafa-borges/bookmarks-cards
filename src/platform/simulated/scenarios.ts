@@ -51,7 +51,7 @@ export const SIMULATED_SCENARIOS: readonly SimulatedScenarioMeta[] = [
     id: 'fresh',
     label: 'New User',
     description:
-      'Minimal bookmark bar, What’s New banner visible, history permission not yet granted.',
+      'Minimal bookmark bar, unseen What’s New state, history permission not yet granted.',
   },
   {
     id: 'cleanup',
