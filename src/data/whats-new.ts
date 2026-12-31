@@ -56,7 +56,7 @@ export const RECENT_WHATS_NEW: readonly WhatsNewRelease[] = [
     action: {
       type: 'external-link',
       label: 'How it works',
-      url: 'https://github.com/rafa-borges/bookmarks-cards/blob/master/docs/getting-started.md',
+      url: 'https://github.com/rafa-borges/bookmarks-cards/blob/main/docs/getting-started.md',
     },
   },
 ];

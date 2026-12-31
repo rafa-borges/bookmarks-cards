@@ -2,9 +2,9 @@ name: build-and-deploy
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
-    branches: [master]
+    branches: [main]
 
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
         run: pnpm build:standalone
 
       - name: Upload extension package artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: bookmarks-cards-chrome-mv3

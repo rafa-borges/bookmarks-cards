@@ -93,7 +93,7 @@ function App({ version, bannerRelease = LATEST_WHATS_NEW }: AppProps) {
   const { release, isBannerVisible, dismiss } = useWhatsNew(bannerRelease);
   const footerRef = useRef<HTMLElement>(null);
   const helpPage =
-    'https://github.com/rafa-borges/bookmarks-cards/blob/master/docs/getting-started.md';
+    'https://github.com/rafa-borges/bookmarks-cards/blob/main/docs/getting-started.md';
 
   const handleCardClick = useCallback(
     (card: BookmarkCard) => cardClicked(card, platform.tabs),
